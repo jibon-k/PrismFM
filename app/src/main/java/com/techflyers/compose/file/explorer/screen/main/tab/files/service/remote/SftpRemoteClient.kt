@@ -1,16 +1,19 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.service.remote
 
+import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import net.schmizz.sshj.SSHClient
+import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.common.SecurityUtils
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.OpenMode
 import net.schmizz.sshj.sftp.SFTPClient
-import net.schmizz.sshj.transport.verification.PromiscuousVerifier
+import net.schmizz.sshj.transport.verification.OpenSSHKnownHosts
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.security.PublicKey
 import java.security.Security
 import java.util.Date
 import java.util.EnumSet
@@ -26,6 +29,15 @@ class SftpRemoteClient(
     }
 
     companion object {
+        // Trust on first use: remember each server's key and refuse the connection if it later changes (MITM).
+        // no UI to accept a legitimately changed key (user must clear app data), add a confirm dialog if users hit it.
+        internal fun tofuHostKeyVerifier(knownHosts: File) = object : OpenSSHKnownHosts(knownHosts) {
+            override fun hostKeyUnverifiableAction(hostname: String, key: PublicKey): Boolean {
+                write(HostEntry(null, hostname, KeyType.fromKey(key), key))
+                return true
+            }
+        }
+
         @Volatile
         private var bcInitialized = false
 
@@ -52,7 +64,7 @@ class SftpRemoteClient(
         disconnect()
         ensureBouncyCastle()
         val client = SSHClient()
-        client.addHostKeyVerifier(PromiscuousVerifier())
+        client.addHostKeyVerifier(tofuHostKeyVerifier(File(globalClass.filesDir, "sftp_known_hosts")))
         client.connectTimeout = conn.effectiveConnectTimeoutSec * 1000
         client.timeout = conn.effectiveReadTimeoutSec * 1000
 
