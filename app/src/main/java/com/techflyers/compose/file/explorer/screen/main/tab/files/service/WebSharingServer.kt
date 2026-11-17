@@ -27,6 +27,17 @@ object WebSharingServer {
     @Volatile
     private var rootDir = ""
 
+    /** Random key required on every request; a new one is made each time the server starts. */
+    @Volatile
+    private var accessKey = newAccessKey()
+    private const val KEY_COOKIE = "prism_k"
+
+    private fun newAccessKey(): String =
+        ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    private fun keyMatches(candidate: String?): Boolean =
+        candidate != null && java.security.MessageDigest.isEqual(candidate.toByteArray(), accessKey.toByteArray())
+
     private val videoExtensions = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp", "ts", "flv")
     private val audioExtensions = setOf("mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma")
     private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic")
@@ -45,6 +56,7 @@ object WebSharingServer {
             return
         }
         localIpAddress = getLocalIpAddress()
+        accessKey = newAccessKey()
         isLocalActive = true
 
         thread(name = "WebSharingServer") {
@@ -135,7 +147,7 @@ object WebSharingServer {
                     val l = line ?: break
                     val matcher = pattern.matcher(l)
                     if (matcher.find()) {
-                        internetShareLink = "https://" + matcher.group(1)
+                        internetShareLink = "https://" + matcher.group(1) + "/?k=" + accessKey
                         onStatusChanged()
                         break
                     }
@@ -162,7 +174,7 @@ object WebSharingServer {
 
     fun isLocalActive(): Boolean = isLocalActive
     fun isInternetActive(): Boolean = isInternetActive
-    fun getLocalUrl(): String = "http://$localIpAddress:$PORT"
+    fun getLocalUrl(): String = "http://$localIpAddress:$PORT/?k=$accessKey"
     fun getInternetUrl(): String = internetShareLink
 
     private fun getLocalIpAddress(): String {
@@ -214,12 +226,25 @@ object WebSharingServer {
 
             if (method == "OPTIONS") {
                 val pw = PrintWriter(output)
-                pw.print("HTTP/1.1 204 No Content\r\n")
-                pw.print("Access-Control-Allow-Origin: *\r\n")
-                pw.print("Access-Control-Allow-Methods: GET, POST, OPTIONS, HEAD\r\n")
-                pw.print("Access-Control-Allow-Headers: Range, Content-Type, X-File-Name, X-Folder-Path\r\n")
-                pw.print("Access-Control-Max-Age: 86400\r\n\r\n")
+                pw.print("HTTP/1.1 204 No Content\r\n\r\n")
                 pw.flush()
+                return
+            }
+
+            // The shared link carries ?k=<key>; trade it for a cookie so plain file links work afterwards.
+            if (keyMatches(queryParams["k"])) {
+                val pw = PrintWriter(output)
+                pw.print("HTTP/1.1 302 Found\r\n")
+                pw.print("Set-Cookie: $KEY_COOKIE=$accessKey; Path=/; HttpOnly; SameSite=Lax\r\n")
+                pw.print("Location: ${rawPathPart.ifEmpty { "/" }}\r\n")
+                pw.print("Content-Length: 0\r\n\r\n")
+                pw.flush()
+                return
+            }
+            val cookieKey = headers["cookie"]?.split(';')?.map { it.trim() }
+                ?.firstOrNull { it.startsWith("$KEY_COOKIE=") }?.substringAfter('=')
+            if (!keyMatches(cookieKey)) {
+                sendErrorResponse(output, 401, "Unauthorized: open the full link shown in Prism")
                 return
             }
 
@@ -260,10 +285,14 @@ object WebSharingServer {
                         return
                     }
 
-                    val uploadDestination = if (targetFile.isDirectory) {
-                        File(targetFile, decodedFileName)
-                    } else {
-                        File(targetFile.parentFile ?: safeRootDir, decodedFileName)
+                    val uploadDir = if (targetFile.isDirectory) targetFile else targetFile.parentFile ?: safeRootDir
+                    // Never overwrite: an existing name becomes "name (1).ext", "name (2).ext", ...
+                    var uploadDestination = File(uploadDir, decodedFileName)
+                    var copyNumber = 1
+                    while (uploadDestination.exists()) {
+                        val base = decodedFileName.substringBeforeLast('.')
+                        val ext = decodedFileName.substringAfterLast('.', "").let { if (it.isEmpty() || it == decodedFileName) "" else ".$it" }
+                        uploadDestination = File(uploadDir, "$base (${copyNumber++})$ext")
                     }
 
                     if (!uploadDestination.canonicalPath.startsWith(safeRootDir.canonicalPath)) {
@@ -271,7 +300,11 @@ object WebSharingServer {
                         return
                     }
 
-                    val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
+                    val contentLength = headers["content-length"]?.toLongOrNull()
+                    if (contentLength == null) {
+                        sendErrorResponse(output, 411, "Length Required")
+                        return
+                    }
                     uploadDestination.outputStream().use { fos ->
                         val buffer = ByteArray(64 * 1024)
                         var totalRead = 0L
@@ -711,7 +744,6 @@ object WebSharingServer {
             val pw = PrintWriter(output)
             pw.print("HTTP/1.1 206 Partial Content\r\n")
             pw.print("Accept-Ranges: bytes\r\n")
-            pw.print("Access-Control-Allow-Origin: *\r\n")
             pw.print("Content-Type: $contentType\r\n")
             pw.print("Content-Length: $contentLength\r\n")
             pw.print("Content-Range: bytes $start-$end/$fileSize\r\n")
@@ -739,7 +771,6 @@ object WebSharingServer {
             val pw = PrintWriter(output)
             pw.print("HTTP/1.1 200 OK\r\n")
             pw.print("Accept-Ranges: bytes\r\n")
-            pw.print("Access-Control-Allow-Origin: *\r\n")
             pw.print("Content-Type: $contentType\r\n")
             pw.print("Content-Length: $fileSize\r\n")
             pw.print("Content-Disposition: $dispositionType; filename=\"$encodedFilename\"; filename*=UTF-8''$encodedFilename\r\n\r\n")
@@ -756,7 +787,6 @@ object WebSharingServer {
         val bytes = data.toByteArray(Charsets.UTF_8)
         val pw = PrintWriter(output)
         pw.print("HTTP/1.1 $code $status\r\n")
-        pw.print("Access-Control-Allow-Origin: *\r\n")
         pw.print("Content-Type: $contentType\r\n")
         pw.print("Content-Length: ${bytes.size}\r\n\r\n")
         pw.flush()
