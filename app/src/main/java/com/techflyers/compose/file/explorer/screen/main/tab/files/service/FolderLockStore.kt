@@ -4,12 +4,20 @@ import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.techflyers.compose.file.explorer.common.toFormattedSize
+import java.io.DataInputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 enum class FolderLockType { PIN, PATTERN }
@@ -22,7 +30,9 @@ data class FolderLockEntry(
     val isEncrypted: Boolean = false,
     val autoEncryptedBySize: Boolean = false,
     val folderSizeBytes: Long = 0L,
-    val encryptedFileCount: Int = 0
+    val encryptedFileCount: Int = 0,
+    // Gson skips Kotlin defaults, so entries saved before this field read back as 0; 0 and 1 both mean the legacy format.
+    val version: Int = 1
 )
 
 object FolderLockStore {
@@ -32,6 +42,12 @@ object FolderLockStore {
     private const val ENCRYPT_HEADER_MAGIC = "PRISM_LOCK_ENC_V1!" // 18 bytes
     private const val ENCRYPT_BLOCK_SIZE = 65536 // 64 KB fast in-place AES-256-CTR block
     private const val CREATED_NOMEDIA_MARKER = ".prism_lock_nomedia"
+    private const val ENCRYPT_HEADER_MAGIC_V2 = "PRISM_LOCK_ENC_V2"
+    private const val IV_SIZE = 16
+    private const val PBKDF2_ITERATIONS = 100_000
+    private const val STREAM_BUFFER = 64 * 1024
+    private const val TMP_SUFFIX = ".prismlock.tmp"
+    const val CURRENT_VERSION = 2
 
     private val gson = Gson()
     private val sessionUnlocked = ConcurrentHashMap.newKeySet<String>()
@@ -81,7 +97,7 @@ object FolderLockStore {
         precomputedSizeBytes: Long? = null
     ): FolderLockEntry {
         val normalized = path.trimEnd('/')
-        val salt = System.currentTimeMillis().toString()
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.toHex()
         val prefs = com.techflyers.compose.file.explorer.App.globalClass.preferencesManager
         val folderSize = precomputedSizeBytes ?: calculateFolderSize(normalized)
         val autoEncrypted = prefs.autoEncryptLargeFolders && folderSize >= AUTO_ENCRYPT_THRESHOLD_BYTES
@@ -89,18 +105,19 @@ object FolderLockStore {
 
         var encryptedCount = 0
         if (shouldEncrypt) {
-            encryptedCount = encryptDirectoryContents(File(normalized), secret, salt)
+            encryptedCount = encryptDirectoryContents(File(normalized), secret, salt, CURRENT_VERSION)
         }
 
         val entry = FolderLockEntry(
             path = normalized,
             salt = salt,
-            hash = hash(secret, salt),
+            hash = hashV2(secret, salt),
             type = type,
             isEncrypted = shouldEncrypt,
             autoEncryptedBySize = autoEncrypted && shouldEncrypt,
             folderSizeBytes = folderSize,
-            encryptedFileCount = encryptedCount
+            encryptedFileCount = encryptedCount,
+            version = CURRENT_VERSION
         )
         val next = load().filter { it.path.trimEnd('/') != normalized } + entry
         save(next)
@@ -111,9 +128,9 @@ object FolderLockStore {
 
     fun unlock(path: String, secret: String): Boolean {
         val entry = matchingLock(path) ?: return false
-        if (entry.hash != hash(secret, entry.salt)) return false
+        if (!verify(entry, secret)) return false
         if (entry.isEncrypted) {
-            decryptDirectoryContents(File(entry.path), secret, entry.salt)
+            decryptDirectoryContents(File(entry.path), secret, entry.salt, entry.version)
         }
         sessionUnlocked.add(entry.path)
         sessionSecrets[entry.path] = secret
@@ -124,7 +141,8 @@ object FolderLockStore {
         val entry = matchingLock(path) ?: return false
         val secret = sessionSecrets[entry.path]
         if (entry.isEncrypted && secret != null) {
-            encryptDirectoryContents(File(entry.path), secret, entry.salt)
+            // v1 entries keep the v1 format so their stored salt/hash still match.
+            encryptDirectoryContents(File(entry.path), secret, entry.salt, entry.version)
         }
         sessionUnlocked.remove(entry.path)
         return true
@@ -133,7 +151,7 @@ object FolderLockStore {
     fun verifyAnyLock(secret: String): Boolean {
         val locks = load()
         if (locks.isEmpty()) return true
-        return locks.any { it.hash == hash(secret, it.salt) }
+        return locks.any { verify(it, secret) }
     }
 
     fun remove(path: String, secret: String? = null) {
@@ -142,7 +160,7 @@ object FolderLockStore {
         if (existing != null && existing.isEncrypted) {
             val effectiveSecret = secret ?: sessionSecrets[existing.path]
             if (effectiveSecret != null) {
-                decryptDirectoryContents(File(existing.path), effectiveSecret, existing.salt)
+                decryptDirectoryContents(File(existing.path), effectiveSecret, existing.salt, existing.version)
             }
         }
         save(load().filter { it.path.trimEnd('/') != normalized })
@@ -154,10 +172,10 @@ object FolderLockStore {
         val locks = load()
         for (entry in locks) {
             if (entry.isEncrypted) {
-                val effectiveSecret = secret?.takeIf { entry.hash == hash(it, entry.salt) }
+                val effectiveSecret = secret?.takeIf { verify(entry, it) }
                     ?: sessionSecrets[entry.path]
                 if (effectiveSecret != null) {
-                    decryptDirectoryContents(File(entry.path), effectiveSecret, entry.salt)
+                    decryptDirectoryContents(File(entry.path), effectiveSecret, entry.salt, entry.version)
                 }
             }
         }
@@ -213,11 +231,17 @@ object FolderLockStore {
         return SecretKeySpec(keyBytes, "AES") to IvParameterSpec(ivBytes)
     }
 
-    private fun encryptDirectoryContents(directory: File, secret: String, salt: String): Int {
+    private fun encryptDirectoryContents(directory: File, secret: String, salt: String, version: Int): Int {
         if (!directory.exists() || !directory.isDirectory) return 0
         var count = 0
-        val (keySpec, ivSpec) = deriveAesKeyAndIv(secret, salt)
-        val magicBytes = ENCRYPT_HEADER_MAGIC.toByteArray(Charsets.UTF_8)
+        val encryptOne: (File) -> Boolean = if (version >= 2) {
+            val key = deriveKeyV2(secret, salt);
+            { encryptFileV2(it, key) }
+        } else {
+            val (keySpec, ivSpec) = deriveAesKeyAndIv(secret, salt)
+            val magicBytes = ENCRYPT_HEADER_MAGIC.toByteArray(Charsets.UTF_8);
+            { encryptSingleFile(it, keySpec, ivSpec, magicBytes) }
+        }
 
         runCatching {
             val nomedia = File(directory, ".nomedia")
@@ -230,28 +254,24 @@ object FolderLockStore {
         }
 
         runCatching {
-            directory.walkTopDown().maxDepth(12).onFail { _, _ -> }.forEach { file ->
-                if (file.isFile &&
-                    file.canRead() &&
-                    file.canWrite() &&
-                    file.name != ".nomedia" &&
-                    file.name != CREATED_NOMEDIA_MARKER &&
-                    file.length() > 0L
-                ) {
-                    if (encryptSingleFile(file, keySpec, ivSpec, magicBytes)) {
-                        count++
-                    }
-                }
+            lockableFiles(directory).forEach { file ->
+                if (encryptOne(file)) count++
             }
         }
         return count
     }
 
-    private fun decryptDirectoryContents(directory: File, secret: String, salt: String): Int {
+    private fun decryptDirectoryContents(directory: File, secret: String, salt: String, version: Int): Int {
         if (!directory.exists() || !directory.isDirectory) return 0
         var count = 0
-        val (keySpec, ivSpec) = deriveAesKeyAndIv(secret, salt)
-        val magicBytes = ENCRYPT_HEADER_MAGIC.toByteArray(Charsets.UTF_8)
+        val decryptOne: (File) -> Boolean = if (version >= 2) {
+            val key = deriveKeyV2(secret, salt);
+            { decryptFileV2(it, key) }
+        } else {
+            val (keySpec, ivSpec) = deriveAesKeyAndIv(secret, salt)
+            val magicBytes = ENCRYPT_HEADER_MAGIC.toByteArray(Charsets.UTF_8);
+            { decryptSingleFile(it, keySpec, ivSpec, magicBytes) }
+        }
 
         runCatching {
             val nomedia = File(directory, ".nomedia")
@@ -263,22 +283,105 @@ object FolderLockStore {
         }
 
         runCatching {
-            directory.walkTopDown().maxDepth(12).onFail { _, _ -> }.forEach { file ->
-                if (file.isFile &&
-                    file.canRead() &&
-                    file.canWrite() &&
-                    file.name != ".nomedia" &&
-                    file.name != CREATED_NOMEDIA_MARKER &&
-                    file.length() >= magicBytes.size
-                ) {
-                    if (decryptSingleFile(file, keySpec, ivSpec, magicBytes)) {
-                        count++
-                    }
-                }
+            lockableFiles(directory).forEach { file ->
+                if (decryptOne(file)) count++
             }
         }
         return count
     }
+
+    // Listed up front so temp files created while processing are never walked.
+    private fun lockableFiles(directory: File): List<File> =
+        directory.walkTopDown().maxDepth(12).onFail { _, _ -> }.filter { file ->
+            file.isFile &&
+                file.canRead() &&
+                file.canWrite() &&
+                file.name != ".nomedia" &&
+                file.name != CREATED_NOMEDIA_MARKER &&
+                !file.name.endsWith(TMP_SUFFIX) &&
+                file.length() > 0L
+        }.toList()
+
+    internal fun deriveKeyV2(secret: String, salt: String): SecretKeySpec =
+        SecretKeySpec(pbkdf2(secret, "key:$salt"), "AES")
+
+    private fun hashV2(secret: String, salt: String): String = pbkdf2(secret, "hash:$salt").toHex()
+
+    private fun pbkdf2(secret: String, salt: String): ByteArray =
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(PBEKeySpec(secret.toCharArray(), salt.toByteArray(Charsets.UTF_8), PBKDF2_ITERATIONS, 256))
+            .encoded
+
+    private fun verify(entry: FolderLockEntry, secret: String): Boolean =
+        if (entry.version >= 2) {
+            MessageDigest.isEqual(entry.hash.toByteArray(), hashV2(secret, entry.salt).toByteArray())
+        } else {
+            entry.hash == hash(secret, entry.salt)
+        }
+
+    /** Whole-file AES-256-CTR with a random per-file IV. Layout: magic | IV | ciphertext. */
+    internal fun encryptFileV2(file: File, key: SecretKeySpec): Boolean {
+        return try {
+            if (hasHeader(file, ENCRYPT_HEADER_MAGIC_V2) || hasHeader(file, ENCRYPT_HEADER_MAGIC)) return true
+            val iv = ByteArray(IV_SIZE).also { SecureRandom().nextBytes(it) }
+            val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key, IvParameterSpec(iv))
+            replaceAtomically(file) { out ->
+                out.write(ENCRYPT_HEADER_MAGIC_V2.toByteArray(Charsets.UTF_8))
+                out.write(iv)
+                CipherInputStream(file.inputStream(), cipher).use { it.copyTo(out, STREAM_BUFFER) }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun decryptFileV2(file: File, key: SecretKeySpec): Boolean {
+        return try {
+            if (!hasHeader(file, ENCRYPT_HEADER_MAGIC_V2)) return false
+            replaceAtomically(file) { out ->
+                DataInputStream(file.inputStream()).use { input ->
+                    input.readFully(ByteArray(ENCRYPT_HEADER_MAGIC_V2.length))
+                    val iv = ByteArray(IV_SIZE).also { input.readFully(it) }
+                    val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+                    cipher.init(Cipher.DECRYPT_MODE, key, IvParameterSpec(iv))
+                    CipherInputStream(input, cipher).copyTo(out, STREAM_BUFFER)
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun hasHeader(file: File, magic: String): Boolean {
+        val bytes = magic.toByteArray(Charsets.UTF_8)
+        if (file.length() < bytes.size) return false
+        val buf = ByteArray(bytes.size)
+        RandomAccessFile(file, "r").use { it.readFully(buf) }
+        return buf.contentEquals(bytes)
+    }
+
+    /** Writes to a temp file in the same folder, fsyncs, then renames over the original, keeping its mtime. */
+    private fun replaceAtomically(file: File, write: (OutputStream) -> Unit) {
+        val mtime = file.lastModified()
+        val tmp = File(file.parentFile, ".${file.name}$TMP_SUFFIX")
+        try {
+            FileOutputStream(tmp).use { fos ->
+                val out = fos.buffered(STREAM_BUFFER)
+                write(out)
+                out.flush()
+                fos.fd.sync()
+            }
+            if (!tmp.renameTo(file)) throw IOException("rename failed for ${file.path}")
+            file.setLastModified(mtime)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     private fun encryptSingleFile(
         file: File,
@@ -315,10 +418,12 @@ object FolderLockStore {
                 val displacedBytes = encryptedBlock.copyOfRange(0, displacedLen)
                 System.arraycopy(magicBytes, 0, encryptedBlock, 0, displacedLen)
 
-                raf.seek(0)
-                raf.write(encryptedBlock)
+                // Append displaced bytes and sync before overwriting the head, so a crash never loses data.
                 raf.seek(len)
                 raf.write(displacedBytes)
+                raf.fd.sync()
+                raf.seek(0)
+                raf.write(encryptedBlock)
             }
             file.setLastModified(originalMtime)
             true
