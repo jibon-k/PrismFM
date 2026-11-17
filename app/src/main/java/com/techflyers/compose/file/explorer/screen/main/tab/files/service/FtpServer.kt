@@ -3,6 +3,7 @@ package com.techflyers.compose.file.explorer.screen.main.tab.files.service
 import android.os.Environment
 import java.io.*
 import java.net.Inet4Address
+import java.security.MessageDigest
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
@@ -15,14 +16,16 @@ object FtpServer {
     private var port = 9999
     private var homeDir = Environment.getExternalStorageDirectory().absolutePath
     private var username = "Anonymous"
+    private var password = ""
     private var anonymous = true
     private var isActive = false
     private val activeSessions = mutableListOf<FtpSession>()
 
-    fun configure(port: Int, homeDir: String, username: String, anonymous: Boolean) {
+    fun configure(port: Int, homeDir: String, username: String, password: String, anonymous: Boolean) {
         this.port = port
         this.homeDir = homeDir
         this.username = username
+        this.password = password
         this.anonymous = anonymous
     }
 
@@ -34,7 +37,7 @@ object FtpServer {
                 controlSocket = ServerSocket(port)
                 while (isActive) {
                     val client = controlSocket?.accept() ?: break
-                    val session = FtpSession(client, homeDir, username, anonymous)
+                    val session = FtpSession(client, homeDir, username, password, anonymous)
                     activeSessions.add(session)
                     thread { session.run() }
                 }
@@ -65,6 +68,7 @@ object FtpServer {
     fun getPort(): Int = port
     fun getHomeDir(): String = homeDir
     fun getUsername(): String = username
+    fun getPassword(): String = password
     fun isAnonymous(): Boolean = anonymous
 
     fun getLocalIpAddress(): String {
@@ -91,8 +95,33 @@ class FtpSession(
     private val controlSocket: Socket,
     private val homeDir: String,
     private val expectedUser: String,
+    private val expectedPassword: String,
     private val anonymous: Boolean
 ) {
+    companion object {
+        // Commands a client may send before logging in.
+        private val PRE_LOGIN = setOf("USER", "PASS", "QUIT", "FEAT", "SYST", "OPTS", "NOOP")
+
+        /**
+         * Turns an FTP path into a real path inside [homeDir], or null when it would leave it
+         * (for example "../DCIM"). Pure so it can be unit tested.
+         */
+        internal fun resolveInside(homeDir: String, currentDir: String, relPath: String): String? {
+            val path = when {
+                relPath.startsWith("/") -> relPath
+                currentDir == "/" -> "/$relPath"
+                else -> "$currentDir/$relPath"
+            }
+            val home = File(homeDir.ifEmpty { "/" }).canonicalFile
+            val target = File(home, path.removePrefix("/")).canonicalFile
+            val homePath = home.path
+            val inside = homePath == "/" || target.path == homePath || target.path.startsWith(homePath + File.separator)
+            return if (inside) target.path else null
+        }
+    }
+
+    private var loggedIn = false
+    private var givenUser: String? = null
     private val reader = BufferedReader(InputStreamReader(controlSocket.getInputStream(), "UTF-8"))
     private val writer = BufferedWriter(OutputStreamWriter(controlSocket.getOutputStream(), "UTF-8"))
     private var currentDir = "/"
@@ -127,34 +156,51 @@ class FtpSession(
         } catch (_: Exception) {}
     }
 
-    private fun getAbsolutePath(relPath: String): String {
-        var path = relPath
-        if (!path.startsWith("/")) {
-            path = if (currentDir == "/") "/$path" else "$currentDir/$path"
+    /** Throws [SecurityException] for paths outside the home folder; [guarded] turns that into a 550 reply. */
+    private fun getAbsolutePath(relPath: String): String =
+        resolveInside(homeDir, currentDir, relPath) ?: throw SecurityException("Path outside home: $relPath")
+
+    private fun guarded(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: SecurityException) {
+            sendResponse("550 Permission denied.")
         }
-        val file = if (homeDir == "/" || homeDir.isEmpty()) {
-            File(path)
-        } else {
-            File(homeDir, path.removePrefix("/"))
-        }
-        return file.canonicalPath
     }
 
-    private fun processCommand(line: String) {
+    private fun processCommand(line: String) = guarded {
         val parts = line.trim().split(" ")
         val cmd = parts[0].uppercase()
         val arg = if (parts.size > 1) parts.subList(1, parts.size).joinToString(" ") else ""
 
+        if (!loggedIn && cmd !in PRE_LOGIN) {
+            sendResponse("530 Please log in.")
+            return@guarded
+        }
+
         when (cmd) {
             "USER" -> {
+                givenUser = arg
                 if (anonymous) {
+                    loggedIn = true
                     sendResponse("230 Anonymous user logged in.")
                 } else {
                     sendResponse("331 User name okay, need password.")
                 }
             }
             "PASS" -> {
-                sendResponse("230 User logged in, proceed.")
+                val ok = anonymous || (
+                    expectedPassword.isNotEmpty() &&
+                        givenUser == expectedUser &&
+                        MessageDigest.isEqual(arg.toByteArray(), expectedPassword.toByteArray())
+                    )
+                if (ok) {
+                    loggedIn = true
+                    sendResponse("230 User logged in, proceed.")
+                } else {
+                    Thread.sleep(1000) // slows down password guessing
+                    sendResponse("530 Login incorrect.")
+                }
             }
             "SYST" -> {
                 sendResponse("215 UNIX Type: L8")
@@ -182,10 +228,10 @@ class FtpSession(
                 enterActiveMode(arg)
             }
             "LIST" -> {
-                thread { handleList(arg, detailed = true) }
+                thread { guarded { handleList(arg, detailed = true) } }
             }
             "NLST" -> {
-                thread { handleList(arg, detailed = false) }
+                thread { guarded { handleList(arg, detailed = false) } }
             }
             "CWD" -> {
                 handleCwd(arg)
@@ -197,10 +243,10 @@ class FtpSession(
                 handleSize(arg)
             }
             "RETR" -> {
-                thread { handleRetrieve(arg) }
+                thread { guarded { handleRetrieve(arg) } }
             }
             "STOR" -> {
-                thread { handleStore(arg) }
+                thread { guarded { handleStore(arg) } }
             }
             "DELE" -> {
                 handleDelete(arg)
