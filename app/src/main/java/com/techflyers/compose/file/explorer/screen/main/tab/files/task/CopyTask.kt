@@ -543,9 +543,19 @@ class CopyTask(
         }
     }
 
+    /** True when any item copied from [source] (itself or anything under it) did not succeed, so it must not be deleted. */
+    private fun hasUnfinishedItems(source: ContentHolder): Boolean {
+        val root = source.uniquePath.trimEnd('/')
+        return pendingFiles.any { item ->
+            val path = item.content.uniquePath
+            item.status != TaskContentStatus.SUCCESS && (path == root || path.startsWith("$root/"))
+        }
+    }
+
     private fun deleteShizukuSources() {
         sourceFiles.forEach { content ->
             val shizuku = content as ShizukuFileHolder
+            if (hasUnfinishedItems(shizuku)) return@forEach
             try {
                 ShizukuManager.delete(shizuku.uniquePath)
             } catch (e: Exception) {
@@ -638,6 +648,7 @@ class CopyTask(
     private fun deleteRemoteSources() {
         sourceFiles.forEach { content ->
             val remote = content as RemoteFileHolder
+            if (hasUnfinishedItems(remote)) return@forEach
             try {
                 remote.client.deleteRecursive(remote.remotePath, remote.isFolder)
             } catch (e: Exception) {
