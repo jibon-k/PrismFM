@@ -23,6 +23,7 @@ import androidx.core.content.FileProvider.getUriForFile
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.App.Companion.logger
 import com.techflyers.compose.file.explorer.R
+import com.techflyers.compose.file.explorer.common.hasParent
 import com.techflyers.compose.file.explorer.common.emptyString
 import com.techflyers.compose.file.explorer.common.getMimeType
 import com.techflyers.compose.file.explorer.common.isNot
@@ -1522,7 +1523,7 @@ class FilesTab(
             val shizukuList = com.techflyers.compose.file.explorer.screen.main.tab.files.shizuku.ShizukuManager.listFiles(activeFolder.uniquePath)
                 .filter {
                     val isHidden = it.name.startsWith(".")
-                    it.name != "metadata.json" && (globalClass.preferencesManager.showHiddenFiles || !isHidden)
+                    (it.name != "metadata.json" || !activeFolder.uniquePath.hasParent(globalClass.recycleBinDir.uniquePath)) && (globalClass.preferencesManager.showHiddenFiles || !isHidden)
                 }
             if (shizukuList.size != activeFolderContent.size ||
                 activeFolderContent.map { it.displayName }.toSet() != shizukuList.map { it.name }.toSet()) {

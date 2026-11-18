@@ -423,7 +423,7 @@ class LocalFileHolder(
             java.nio.file.Files.newDirectoryStream(dirPath).use { stream ->
                 for (entry in stream) {
                     val entryName = entry.fileName.toString()
-                    if (entryName == "metadata.json") continue
+                    if (inRecycleBin && entryName == "metadata.json") continue
 
                     val childFile = entry.toFile()
                     var isDir = false
@@ -473,7 +473,7 @@ class LocalFileHolder(
             if (list != null) {
                 for (child in list) {
                     val childName = child.name
-                    if (childName == "metadata.json") continue
+                    if (inRecycleBin && childName == "metadata.json") continue
 
                     var isDir = false
                     var size = 0L
@@ -526,7 +526,7 @@ class LocalFileHolder(
         if (com.techflyers.compose.file.explorer.screen.main.tab.files.shizuku.ShizukuManager.isPrivileged) {
             val shizukuEntry = com.techflyers.compose.file.explorer.screen.main.tab.files.shizuku.ShizukuFileHolder.fromPath(file.absolutePath)
             val shizukuList = shizukuEntry.listContent()
-            return ArrayList(shizukuList.filter { it.displayName != "metadata.json" })
+            return ArrayList(shizukuList.filter { !inRecycleBin || it.displayName != "metadata.json" })
         }
 
         return arrayListOf()
@@ -616,7 +616,7 @@ class LocalFileHolder(
         val names = file.list()
         if (names != null) {
             for (name in names) {
-                if (name != "metadata.json") {
+                if (!inRecycleBin || name != "metadata.json") {
                     try {
                         val stat = Os.lstat(File(file, name).absolutePath)
                         if (OsConstants.S_ISDIR(stat.st_mode)) folders++ else files++
@@ -1194,6 +1194,9 @@ class LocalFileHolder(
 
     fun hasParent(parent: LocalFileHolder): Boolean =
         file.absolutePath.hasParent(parent.file.absolutePath)
+
+    // metadata.json is recycle-bin bookkeeping; elsewhere it is a normal user file
+    private val inRecycleBin by lazy { hasParent(globalClass.recycleBinDir) }
 
     suspend fun getFormattedFileCount(): String {
         val contentCount = getContentCount()
