@@ -34,9 +34,7 @@ import com.techflyers.compose.file.explorer.screen.main.MainActivityManager
 import com.techflyers.compose.file.explorer.screen.main.tab.files.coil.DocumentFileMapper
 import com.techflyers.compose.file.explorer.screen.main.tab.files.holder.LocalFileHolder
 import com.techflyers.compose.file.explorer.screen.main.tab.files.search.SearchManager
-import com.techflyers.compose.file.explorer.screen.main.tab.files.search.ai.MlKitInitializer
 import com.techflyers.compose.file.explorer.screen.main.tab.files.service.RecycleBinManager
-import com.techflyers.compose.file.explorer.screen.main.tab.files.service.remote.SftpRemoteClient
 import com.techflyers.compose.file.explorer.screen.main.tab.files.task.TaskManager
 import com.techflyers.compose.file.explorer.screen.main.tab.files.zip.ZipManager
 import com.techflyers.compose.file.explorer.screen.preferences.PreferencesManager
@@ -133,12 +131,10 @@ class App : Application(), coil3.SingletonImageLoader.Factory {
 
         logger = FileExplorerLogger(this, applicationScope)
         setupGlobalExceptionHandler()
-        SftpRemoteClient.ensureBouncyCastle()
 
         appContext = this
 
         cleanOnExitDir()
-        MlKitInitializer.initialize(this)
         initRecycleBinCleanup()
     }
 
