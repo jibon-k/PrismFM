@@ -13,9 +13,11 @@ import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileMimeType.pdfFileType
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class PdfFileDecoder(val source: File) : Decoder {
-    override suspend fun decode(): DecodeResult? {
+    override suspend fun decode(): DecodeResult? = renderLock.withLock {
         ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)
             ?.use { fileDescriptor ->
                 PdfRenderer(fileDescriptor).use { pdfRenderer ->
@@ -28,11 +30,16 @@ class PdfFileDecoder(val source: File) : Decoder {
                             .also { Canvas(it).drawColor(Color.WHITE) }
 
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        return DecodeResult(bitmap.asImage(), false)
+                        return@withLock DecodeResult(bitmap.asImage(), false)
                     }
                 }
             }
-        return null
+        null
+    }
+
+    companion object {
+        // PdfRenderer is not thread-safe across instances on some devices: render one page at a time.
+        private val renderLock = Mutex()
     }
 
     class Factory : Decoder.Factory {

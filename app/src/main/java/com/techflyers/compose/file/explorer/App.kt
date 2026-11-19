@@ -255,7 +255,7 @@ class App : Application(), coil3.SingletonImageLoader.Factory {
             .allowConversionToBitmap(true)
             .coroutineContext(Dispatchers.Default)
             .interceptorCoroutineContext(Dispatchers.Default)
-            .bitmapFactoryMaxParallelism(1)
+            .bitmapFactoryMaxParallelism(4)
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(context, 0.35)
