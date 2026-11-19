@@ -1342,7 +1342,8 @@ fun FilesListColumns(
                 ) {
                     itemsIndexed(
                         slice,
-                        key = { _, item -> item.uniquePath }
+                        key = { _, item -> item.uniquePath },
+                        contentType = { _, item -> if (item.isFolder) "folder" else "file" }
                     ) { sliceIndex, item ->
                         val globalIndex = colIndex * chunkSize + sliceIndex
                         ColumnFileItem(
@@ -1598,7 +1599,8 @@ fun FilesListGrid(
 
         itemsIndexed(
             tab.contentSnapshot,
-            key = { _, item -> item.uniquePath }
+            key = { _, item -> item.uniquePath },
+            contentType = { _, item -> if (item.isFolder) "folder" else "file" }
         ) { index, item ->
             GridFileItem(
                 itemPath = item.uniquePath,
