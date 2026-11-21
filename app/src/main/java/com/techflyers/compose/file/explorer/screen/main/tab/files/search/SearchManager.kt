@@ -369,11 +369,19 @@ class SearchManager {
             if (cached != null && cached.dirMtime == currentMtime && cached.showHidden == showHidden) {
                 return cached.entries
             }
-            val rawFiles = folder.file.listFiles() ?: emptyArray()
-            val entries = ArrayList<ContentHolder>(rawFiles.size)
-            for (f in rawFiles) {
-                if (showHidden || !f.name.startsWith(".")) {
-                    entries.add(LocalFileHolder(f))
+            val binPath = globalClass.recycleBinDir.file.absolutePath
+            val listed: List<LocalFileHolder> = if (path == binPath || path.startsWith("$binPath/")) {
+                // listContent() reshapes and cleans up the recycle bin, so walk it raw as before.
+                (folder.file.listFiles() ?: emptyArray()).map { LocalFileHolder(it) }
+            } else {
+                // listContent() lstat-s each entry once and caches type, size and mtime on the holder.
+                // Its Shizuku fallback entries are dropped to keep results identical to listFiles().
+                folder.listContent().filterIsInstance<LocalFileHolder>()
+            }
+            val entries = ArrayList<ContentHolder>(listed.size)
+            for (f in listed) {
+                if (showHidden || !f.file.name.startsWith(".")) {
+                    entries.add(f)
                 }
             }
             dirEntryIndexCache[path] = CachedDirEntries(
@@ -395,15 +403,19 @@ class SearchManager {
             var processedItems = 0
             val visitedCanonicalDirs = HashSet<String>()
             val skipSystemPaths = setOf("/proc", "/sys", "/dev")
+            val rootCanonical = (folder as? LocalFileHolder)
+                ?.let { runCatching { it.file.canonicalPath }.getOrNull() ?: it.uniquePath }
 
             suspend fun processFolder(currentFolder: ContentHolder) {
                 if (!isSearching) return
                 if (currentFolder.uniquePath in skipSystemPaths) return
 
-                if (currentFolder is LocalFileHolder) {
+                // Only symlinks can loop or revisit in a tree walk, so only they pay for canonicalPath.
+                // A link back into the searched tree is skipped: its target is walked via its real path.
+                if (currentFolder !== folder && currentFolder is LocalFileHolder && currentFolder.isSymbolicLink) {
                     val canonical = runCatching { currentFolder.file.canonicalPath }.getOrNull()
                         ?: currentFolder.uniquePath
-                    if (!visitedCanonicalDirs.add(canonical)) return
+                    if (isInsideTree(canonical, rootCanonical) || !visitedCanonicalDirs.add(canonical)) return
                 }
 
                 if (currentFolder.isFolder) {
@@ -584,4 +596,10 @@ class SearchManager {
         val extension = file.extension.lowercase()
         return extension in editableExtensions || extension in codeExtensions
     }
+}
+
+/** True if [path] is [root] or below it. Both must be canonical. "/a" is not inside "/ab". */
+internal fun isInsideTree(path: String, root: String?): Boolean {
+    if (root == null) return false
+    return path == root || path.startsWith(root.trimEnd('/') + "/")
 }
