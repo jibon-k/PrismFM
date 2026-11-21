@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.FileObserver
 import android.os.Looper
 import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileSortingPrefs
 import androidx.compose.foundation.gestures.scrollBy
@@ -56,6 +58,7 @@ import com.reandroid.archive.ZipAlign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -265,6 +268,64 @@ class FilesTab(
     private var listingJob: Job? = null
     private val listingGeneration = AtomicLong(0L)
     private var lastKnownDirMtime: Long = -1L
+
+    // Auto-refresh: at most one observer per tab, only for the shown local folder while the tab is visible.
+    private var isTabVisible = false
+    private var folderObserver: FileObserver? = null
+    private var folderObserverPath: String? = null
+    private var folderChangeJob: Job? = null
+
+    @Synchronized
+    private fun startFolderObserver() {
+        val path = (activeFolder as? LocalFileHolder)?.uniquePath
+        val recycleBin = globalClass.recycleBinDir.uniquePath
+        if (!isTabVisible || path == null || path == recycleBin || path.hasParent(recycleBin)) {
+            stopFolderObserver()
+            return
+        }
+        if (path == folderObserverPath) return
+        stopFolderObserver()
+        val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or
+                FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE
+        val observer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            object : FileObserver(File(path), mask) {
+                override fun onEvent(event: Int, name: String?) = onFolderEvent(event and mask, path)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            object : FileObserver(path, mask) {
+                override fun onEvent(event: Int, name: String?) = onFolderEvent(event and mask, path)
+            }
+        }
+        observer.startWatching()
+        folderObserver = observer
+        folderObserverPath = path
+    }
+
+    @Synchronized
+    private fun stopFolderObserver() {
+        folderObserver?.stopWatching()
+        folderObserver = null
+        folderObserverPath = null
+        folderChangeJob?.cancel()
+        folderChangeJob = null
+    }
+
+    @Synchronized
+    private fun onFolderEvent(event: Int, path: String) {
+        if (event == 0 || path != folderObserverPath) return
+        // Debounce bursts (downloads, copies) into one reload.
+        folderChangeJob?.cancel()
+        folderChangeJob = scope.launch {
+            delay(500)
+            val canReload = withContext(Dispatchers.Main) {
+                isTabVisible && !isLoading && selectedFiles.isEmpty() &&
+                        activeFolder.uniquePath == path &&
+                        globalClass.taskManager.runningTasks.isEmpty()
+            }
+            if (canReload) reloadFiles()
+        }
+    }
     private var lastKnownChildCount: Int = -1
     private var lastKnownCategoryCount: Int = -1
     private var lastKnownCategoryMaxDate: Long = -1L
@@ -709,6 +770,7 @@ class FilesTab(
 
     override fun onTabStarted() {
         super.onTabStarted()
+        isTabVisible = true
         // Load either the source file or the home tab
         scope.launch {
             if (source.isFile()) { // This is true when locating a file
@@ -735,10 +797,19 @@ class FilesTab(
     }
 
     override fun onTabStopped() {
+        isTabVisible = false
+        stopFolderObserver()
         recordCurrentScrollPosition()
     }
 
+    override fun onTabRemoved() {
+        isTabVisible = false
+        stopFolderObserver()
+    }
+
     override fun onTabResumed() {
+        isTabVisible = true
+        startFolderObserver()
         scope.launch {
             withContext(Dispatchers.Main) {
                 restoreCurrentScrollPositionIfNeeded()
@@ -1061,6 +1132,7 @@ class FilesTab(
                 contentColumnListStates.remove(item.uniquePath)
             }
             activeFolder = item
+            startFolderObserver()
             activeParentFolder = resolvedParent
             viewConfig = newViewConfig
             sortingPrefs = newSortingPrefs
