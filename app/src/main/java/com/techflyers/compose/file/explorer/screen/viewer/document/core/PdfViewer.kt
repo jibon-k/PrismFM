@@ -77,7 +77,18 @@ class PdfViewerImpl : PdfViewer {
                     postScale(targetW / dispW, targetH / dispH)
                 }
 
-                page.render(bitmap, null, matrix, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    // The legacy render() call skips annotations made by other apps (#138); RenderParams can draw them.
+                    val params = android.graphics.pdf.RenderParams.Builder(android.graphics.pdf.RenderParams.RENDER_MODE_FOR_DISPLAY)
+                        .setRenderFlags(
+                            android.graphics.pdf.RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS or
+                                android.graphics.pdf.RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS
+                        )
+                        .build()
+                    page.render(bitmap, null, matrix, params)
+                } else {
+                    page.render(bitmap, null, matrix, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                }
                 bitmap
             } catch (t: Throwable) {
                 bitmap?.recycle()
