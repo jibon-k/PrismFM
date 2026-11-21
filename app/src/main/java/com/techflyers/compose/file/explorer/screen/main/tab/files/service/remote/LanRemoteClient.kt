@@ -13,7 +13,6 @@ import jcifs.smb.SmbFile
 import org.bouncycastle.asn1.ASN1ObjectIdentifier
 import java.io.File
 import java.io.FileNotFoundException
-import java.net.URI
 import java.util.Date
 import java.util.Properties
 
@@ -29,99 +28,150 @@ class LanRemoteClient(
         val configuredRoot: String
     )
 
-    /**
-     * Strips duplicate protocol schemas, UNC backslashes, leading redundant hostnames,
-     * and port prefixes (e.g. ":1445/share", "1445/share", "\\host:port\share") from path inputs.
-     */
-    private fun sanitizePathPrefix(rawPath: String, host: String, port: Int): String {
-        var s = rawPath.trim().replace('\\', '/')
-        if (s.startsWith("smb://", ignoreCase = true)) {
-            s = s.substring(6)
-        }
-        s = s.trimStart('/')
-
-        // Strip host if present at beginning of path (e.g. "192.168.1.100/share" or "[fe80::1]/share")
-        if (host.isNotBlank()) {
-            val bracketHost = "[$host]"
-            if (s.startsWith(bracketHost, ignoreCase = true)) {
-                s = s.substring(bracketHost.length).trimStart('/')
-            } else if (s.startsWith(host, ignoreCase = true)) {
-                s = s.substring(host.length).trimStart('/')
+    internal companion object {
+        /**
+         * Strips duplicate protocol schemas, UNC backslashes, leading redundant hostnames,
+         * and port prefixes (e.g. ":1445/share", "1445/share", "\\host:port\share") from path inputs.
+         */
+        private fun sanitizePathPrefix(rawPath: String, host: String, port: Int): String {
+            var s = rawPath.trim().replace('\\', '/')
+            if (s.startsWith("smb://", ignoreCase = true)) {
+                s = s.substring(6)
             }
-        }
+            s = s.trimStart('/')
 
-        // Strip port prefix if present (e.g. ":1445/share", ":1445", "1445/share", or any ":<digits>/")
-        val portStr = port.toString()
-        if (s.startsWith(":$portStr/", ignoreCase = true) || s.equals(":$portStr", ignoreCase = true)) {
-            s = s.substring(portStr.length + 1).trimStart('/')
-        } else if (s.startsWith(":") && s.contains('/')) {
-            val potentialPort = s.substring(1).substringBefore('/')
-            if (potentialPort.isNotEmpty() && potentialPort.all { it.isDigit() }) {
-                s = s.substringAfter('/').trimStart('/')
+            // Strip host if present at beginning of path (e.g. "192.168.1.100/share" or "[fe80::1]/share")
+            if (host.isNotBlank()) {
+                val bracketHost = "[$host]"
+                if (s.startsWith(bracketHost, ignoreCase = true)) {
+                    s = s.substring(bracketHost.length).trimStart('/')
+                } else if (s.startsWith(host, ignoreCase = true) && s.getOrNull(host.length).let { it == null || it == '/' || it == ':' }) {
+                    s = s.substring(host.length).trimStart('/')
+                }
             }
-        } else if (s.startsWith("$portStr/", ignoreCase = true) || s.equals(portStr, ignoreCase = true)) {
-            s = s.substring(portStr.length).trimStart('/')
+
+            // Strip port prefix if present (e.g. ":1445/share", ":1445", "1445/share", or any ":<digits>/")
+            val portStr = port.toString()
+            if (s.startsWith(":$portStr/", ignoreCase = true) || s.equals(":$portStr", ignoreCase = true)) {
+                s = s.substring(portStr.length + 1).trimStart('/')
+            } else if (s.startsWith(":") && s.contains('/')) {
+                val potentialPort = s.substring(1).substringBefore('/')
+                if (potentialPort.isNotEmpty() && potentialPort.all { it.isDigit() }) {
+                    s = s.substringAfter('/').trimStart('/')
+                }
+            } else if (s.startsWith("$portStr/", ignoreCase = true) || s.equals(portStr, ignoreCase = true)) {
+                s = s.substring(portStr.length).trimStart('/')
+            }
+
+            return s.trim('/')
         }
 
-        return s.trim('/')
-    }
+        private fun parseEndpoint(conn: NetworkConnectionModel): EndpointParts {
+            var rawHost = conn.host.trim().replace('\\', '/')
+            if (rawHost.startsWith("smb://", ignoreCase = true)) {
+                rawHost = rawHost.substring(6)
+            }
+            rawHost = rawHost.trimStart('/')
 
-    private fun parseEndpoint(): EndpointParts {
-        var rawHost = conn.host.trim().replace('\\', '/')
-        if (rawHost.startsWith("smb://", ignoreCase = true)) {
-            rawHost = rawHost.substring(6)
-        }
-        rawHost = rawHost.trimStart('/')
+            val hostPortPart = rawHost.substringBefore('/')
+            val embeddedPath = rawHost.substringAfter('/', "").trim('/')
 
-        val hostPortPart = rawHost.substringBefore('/')
-        val embeddedPath = rawHost.substringAfter('/', "").trim('/')
+            var parsedHost = hostPortPart
+            var parsedPort = conn.port
 
-        var parsedHost = hostPortPart
-        var parsedPort = conn.port
-
-        // Handle IPv6 bracket notation [fe80::1]:port or [fe80::1]
-        if (hostPortPart.startsWith("[")) {
-            val endBracket = hostPortPart.indexOf(']')
-            if (endBracket > 0) {
-                parsedHost = hostPortPart.substring(1, endBracket)
-                val after = hostPortPart.substring(endBracket + 1)
-                if (after.startsWith(":")) {
-                    val p = after.substring(1).toIntOrNull()
-                    if (p != null && p > 0 && (parsedPort <= 0 || parsedPort == 445)) {
+            // Handle IPv6 bracket notation [fe80::1]:port or [fe80::1]
+            if (hostPortPart.startsWith("[")) {
+                val endBracket = hostPortPart.indexOf(']')
+                if (endBracket > 0) {
+                    parsedHost = hostPortPart.substring(1, endBracket)
+                    val after = hostPortPart.substring(endBracket + 1)
+                    if (after.startsWith(":")) {
+                        val p = after.substring(1).toIntOrNull()
+                        if (p != null && p > 0 && (parsedPort <= 0 || parsedPort == 445)) {
+                            parsedPort = p
+                        }
+                    }
+                }
+            } else if (hostPortPart.contains(':')) {
+                val h = hostPortPart.substringBeforeLast(':')
+                val p = hostPortPart.substringAfterLast(':').toIntOrNull()
+                if (h.isNotBlank() && p != null && p > 0) {
+                    parsedHost = h
+                    if (parsedPort <= 0 || parsedPort == 445) {
                         parsedPort = p
                     }
                 }
             }
-        } else if (hostPortPart.contains(':')) {
-            val h = hostPortPart.substringBeforeLast(':')
-            val p = hostPortPart.substringAfterLast(':').toIntOrNull()
-            if (h.isNotBlank() && p != null && p > 0) {
-                parsedHost = h
-                if (parsedPort <= 0 || parsedPort == 445) {
-                    parsedPort = p
-                }
+
+            val effectivePort = if (parsedPort > 0) parsedPort else 445
+            val explicitRoot = sanitizePathPrefix(conn.rootPath, parsedHost, effectivePort)
+            val cleanEmbedded = sanitizePathPrefix(embeddedPath, parsedHost, effectivePort)
+
+            val combinedRoot = when {
+                cleanEmbedded.isEmpty() && explicitRoot.isEmpty() -> ""
+                cleanEmbedded.isEmpty() -> explicitRoot
+                explicitRoot.isEmpty() -> cleanEmbedded
+                explicitRoot.equals(cleanEmbedded, ignoreCase = true) ||
+                    explicitRoot.startsWith("$cleanEmbedded/", ignoreCase = true) -> explicitRoot
+                cleanEmbedded.startsWith("$explicitRoot/", ignoreCase = true) -> cleanEmbedded
+                else -> "$cleanEmbedded/$explicitRoot"
+            }
+
+            return EndpointParts(
+                host = parsedHost,
+                port = effectivePort,
+                configuredRoot = combinedRoot
+            )
+        }
+
+        /**
+         * Resolves a caller-supplied [path] against the connection's configured root share/folder
+         * without duplicating [EndpointParts.configuredRoot] when [path] already begins with it,
+         * handling ancestors, UNC syntax, protocol prefixes, and relative sub-paths safely.
+         */
+        fun resolveCombinedPath(conn: NetworkConnectionModel, path: String): String {
+            val endpoint = parseEndpoint(conn)
+            val configuredRoot = endpoint.configuredRoot
+            val requestPath = sanitizePathPrefix(path, endpoint.host, endpoint.port)
+
+            return when {
+                configuredRoot.isEmpty() && requestPath.isEmpty() -> ""
+                configuredRoot.isEmpty() -> requestPath
+                requestPath.isEmpty() -> configuredRoot
+                requestPath.equals(configuredRoot, ignoreCase = true) -> configuredRoot
+                requestPath.startsWith("$configuredRoot/", ignoreCase = true) -> requestPath
+                configuredRoot.startsWith("$requestPath/", ignoreCase = true) -> requestPath
+                else -> "$configuredRoot/$requestPath"
             }
         }
 
-        val effectivePort = if (parsedPort > 0) parsedPort else 445
-        val explicitRoot = sanitizePathPrefix(conn.rootPath, parsedHost, effectivePort)
-        val cleanEmbedded = sanitizePathPrefix(embeddedPath, parsedHost, effectivePort)
+        /**
+         * jcifs-ng 2.1.x does not percent-decode SMB URLs: "Andy%20Weir" reaches the server literally
+         * and fails with "cannot find the file" (issue #135), so path segments go in raw.
+         * shortcut: a name containing '?' still breaks (java.net.URL reads it as a query); Windows forbids '?' in names anyway.
+         */
+        fun buildUrl(conn: NetworkConnectionModel, path: String, isDirectory: Boolean = false): String {
+            val endpoint = parseEndpoint(conn)
+            val hostPart = if (endpoint.host.contains(':') && !endpoint.host.startsWith('[')) {
+                "[${endpoint.host}]"
+            } else {
+                endpoint.host
+            }
+            val portPart = if (endpoint.port == 445 || endpoint.port <= 0) "" else ":${endpoint.port}"
+            val urlPath = resolveCombinedPath(conn, path).split('/').filter { it.isNotEmpty() }.joinToString("/")
 
-        val combinedRoot = when {
-            cleanEmbedded.isEmpty() && explicitRoot.isEmpty() -> ""
-            cleanEmbedded.isEmpty() -> explicitRoot
-            explicitRoot.isEmpty() -> cleanEmbedded
-            explicitRoot.equals(cleanEmbedded, ignoreCase = true) ||
-                explicitRoot.startsWith("$cleanEmbedded/", ignoreCase = true) -> explicitRoot
-            cleanEmbedded.startsWith("$explicitRoot/", ignoreCase = true) -> cleanEmbedded
-            else -> "$cleanEmbedded/$explicitRoot"
+            val trailing = if (urlPath.isEmpty() || isDirectory) "/" else ""
+            return "smb://$hostPart$portPart/$urlPath$trailing"
         }
 
-        return EndpointParts(
-            host = parsedHost,
-            port = effectivePort,
-            configuredRoot = combinedRoot
-        )
+        /** Parent prefix for the paths of items listed in [path]; the root listing includes the configured share/base path. */
+        fun listingParent(conn: NetworkConnectionModel, path: String): String {
+            val combinedResolved = resolveCombinedPath(conn, path)
+            return when {
+                path == "/" || path.isBlank() -> if (combinedResolved.isNotEmpty()) "/$combinedResolved" else ""
+                else -> "/" + path.trim().replace('\\', '/').trim('/')
+            }
+        }
     }
 
     private fun createCifsContext(
@@ -189,54 +239,11 @@ class LanRemoteClient(
         return createCifsContext().also { cifsContext = it }
     }
 
-    /**
-     * Resolves a caller-supplied [path] against the connection's configured root share/folder
-     * without duplicating [EndpointParts.configuredRoot] when [path] already begins with it,
-     * handling ancestors, UNC syntax, protocol prefixes, and relative sub-paths safely.
-     */
-    private fun resolveCombinedPath(path: String): String {
-        val endpoint = parseEndpoint()
-        val configuredRoot = endpoint.configuredRoot
-        val requestPath = sanitizePathPrefix(path, endpoint.host, endpoint.port)
+    private fun parseEndpoint() = parseEndpoint(conn)
 
-        return when {
-            configuredRoot.isEmpty() && requestPath.isEmpty() -> ""
-            configuredRoot.isEmpty() -> requestPath
-            requestPath.isEmpty() -> configuredRoot
-            requestPath.equals(configuredRoot, ignoreCase = true) -> configuredRoot
-            requestPath.startsWith("$configuredRoot/", ignoreCase = true) -> requestPath
-            configuredRoot.startsWith("$requestPath/", ignoreCase = true) -> requestPath
-            else -> "$configuredRoot/$requestPath"
-        }
-    }
+    private fun resolveCombinedPath(path: String) = resolveCombinedPath(conn, path)
 
-    private fun buildUrl(path: String, isDirectory: Boolean = false): String {
-        val endpoint = parseEndpoint()
-        val hostPart = if (endpoint.host.contains(':') && !endpoint.host.startsWith('[')) {
-            "[${endpoint.host}]"
-        } else {
-            endpoint.host
-        }
-        val portPart = if (endpoint.port == 445 || endpoint.port <= 0) "" else ":${endpoint.port}"
-        val combined = resolveCombinedPath(path)
-
-        val encodedPath = if (combined.isEmpty()) {
-            ""
-        } else {
-            combined.split('/')
-                .filter { it.isNotEmpty() }
-                .joinToString("/") { segment ->
-                    try {
-                        URI(null, null, segment, null).rawPath ?: segment
-                    } catch (_: Throwable) {
-                        segment
-                    }
-                }
-        }
-
-        val trailing = if (encodedPath.isEmpty() || isDirectory) "/" else ""
-        return "smb://$hostPart$portPart/$encodedPath$trailing"
-    }
+    private fun buildUrl(path: String, isDirectory: Boolean = false) = buildUrl(conn, path, isDirectory)
 
     private fun <T> executeWithFallback(action: (CIFSContext) -> T): T {
         val initialCtx = getContext()
@@ -336,10 +343,7 @@ class LanRemoteClient(
             val combinedResolved = resolveCombinedPath(path)
             val isServerRoot = combinedResolved.isEmpty()
 
-            val normalizedParent = when {
-                path == "/" || path.isBlank() -> if (combinedResolved.isNotEmpty()) "/$combinedResolved" else ""
-                else -> "/" + path.trim().replace('\\', '/').trim('/')
-            }
+            val normalizedParent = listingParent(conn, path)
             files.mapNotNull { file ->
                 val rawName = file.name ?: return@mapNotNull null
                 val cleanName = rawName.trimEnd('/')
