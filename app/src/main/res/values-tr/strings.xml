@@ -86,6 +86,7 @@
     <string name="format">"Biçim"</string>
     <string name="word_wrap">"Sözcük kaydır"</string>
     <string name="read_only">"Salt okunur"</string>
+    <string name="always_open_read_only">Her zaman salt okunur aç</string>
     <string name="lock_editor">Düzenleyiciyi kilitle</string>
     <string name="unlock_editor">Düzenleyicinin kilidini aç</string>
     <string name="jump_to_line">"Satıra atla"</string>

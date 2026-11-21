@@ -146,6 +146,7 @@
     <string name="format">Format</string>
     <string name="word_wrap">Word wrap</string>
     <string name="read_only">Read only</string>
+    <string name="always_open_read_only">Always open read-only</string>
     <string name="lock_editor">Lock editor</string>
     <string name="unlock_editor">Unlock editor</string>
     <string name="jump_to_line">Jump to line</string>

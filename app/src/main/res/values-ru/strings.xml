@@ -85,6 +85,7 @@
     <string name="format">Формат</string>
     <string name="word_wrap">Перенос слов</string>
     <string name="read_only">Только чтение</string>
+    <string name="always_open_read_only">Всегда открывать только для чтения</string>
     <string name="lock_editor">Заблокировать редактор</string>
     <string name="unlock_editor">Разблокировать редактор</string>
     <string name="jump_to_line">Перейти к строке</string>

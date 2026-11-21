@@ -95,6 +95,7 @@
     <string name="format">格式</string>
     <string name="word_wrap">自动换行</string>
     <string name="read_only">只读</string>
+    <string name="always_open_read_only">始终以只读方式打开</string>
     <string name="lock_editor">锁定编辑器</string>
     <string name="unlock_editor">解锁编辑器</string>
     <string name="jump_to_line">跳转到行</string>

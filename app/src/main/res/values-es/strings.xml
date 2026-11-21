@@ -95,6 +95,7 @@
     <string name="format">Formato</string>
     <string name="word_wrap">Ajuste de línea</string>
     <string name="read_only">Solo lectura</string>
+    <string name="always_open_read_only">Abrir siempre en solo lectura</string>
     <string name="lock_editor">Bloquear editor</string>
     <string name="unlock_editor">Desbloquear editor</string>
     <string name="jump_to_line">Ir a línea</string>

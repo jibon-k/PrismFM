@@ -422,7 +422,7 @@ class TextEditorManager {
         if (isVaultTemp) {
             fileInstanceList.removeAll { it.file.uniquePath == localFileHolder.uniquePath }
         }
-        globalClass.preferencesManager.readOnly = false
+        globalClass.preferencesManager.readOnly = globalClass.preferencesManager.openReadOnlyByDefault
         activeFile = getFileInstance(localFileHolder)?.file ?: localFileHolder
 
         val intent = Intent(context, TextEditorActivity::class.java).apply {

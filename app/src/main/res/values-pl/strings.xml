@@ -85,6 +85,7 @@
     <string name="format">Formatuj</string>
     <string name="word_wrap">Zawijanie wierszy</string>
     <string name="read_only">Tylko do odczytu</string>
+    <string name="always_open_read_only">Zawsze otwieraj tylko do odczytu</string>
     <string name="lock_editor">Zablokuj edytor</string>
     <string name="unlock_editor">Odblokuj edytor</string>
     <string name="jump_to_line">Przejdź do wiersza</string>

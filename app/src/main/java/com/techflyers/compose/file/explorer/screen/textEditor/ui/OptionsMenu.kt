@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.AirlineStops
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RemoveRedEye
 import androidx.compose.material.icons.rounded.Search
@@ -91,6 +92,21 @@ fun OptionsMenu(expanded: Boolean, codeEditor: CodeEditor, onDismissRequest: () 
                         codeEditor.editable = !newValue
                         onDismissRequest()
                     }
+                })
+            }
+        )
+
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(text = stringResource(R.string.always_open_read_only)) },
+            onClick = {
+                preferences.openReadOnlyByDefault = !preferences.openReadOnlyByDefault
+                onDismissRequest()
+            },
+            leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+            trailingIcon = {
+                Checkbox(preferences.openReadOnlyByDefault, {
+                    preferences.openReadOnlyByDefault = it
+                    onDismissRequest()
                 })
             }
         )

@@ -844,6 +844,13 @@ class PreferencesManager {
         getPreferencesKey = { booleanPreferencesKey(it) }
     )
 
+    // Opening a file resets readOnly to this value (#133).
+    var openReadOnlyByDefault by prefMutableState(
+        keyName = "openReadOnlyByDefault",
+        defaultValue = false,
+        getPreferencesKey = { booleanPreferencesKey(it) }
+    )
+
     var wordWrap by prefMutableState(
         keyName = "wordWrap",
         defaultValue = false,
