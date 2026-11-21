@@ -128,29 +128,22 @@ class MainActivity : BaseActivity() {
 
                     var showBatteryPrompt by remember { mutableStateOf(false) }
                     LaunchedEffect(onboardingDone) {
-                        if (onboardingDone && !globalClass.preferencesManager.hasCompletedBatteryOptimizationPrompt) {
+                        // Check the real state every launch: an update or reinstall can turn optimization back on (#130).
+                        if (onboardingDone && !globalClass.preferencesManager.batteryOptimizationReminderDeclined) {
                             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
                             val ignoring = try {
                                 pm?.isIgnoringBatteryOptimizations(packageName) == true
                             } catch (_: Exception) { true }
-                            if (ignoring) {
-                                globalClass.preferencesManager.hasCompletedBatteryOptimizationPrompt = true
-                            } else {
-                                showBatteryPrompt = true
-                            }
+                            showBatteryPrompt = !ignoring
                         }
                     }
                     if (showBatteryPrompt) {
                         AlertDialog(
-                            onDismissRequest = {
-                                globalClass.preferencesManager.hasCompletedBatteryOptimizationPrompt = true
-                                showBatteryPrompt = false
-                            },
+                            onDismissRequest = { showBatteryPrompt = false },
                             title = { Text("Battery optimization") },
                             text = { Text("For reliable background file operations, you can allow the app to ignore battery optimizations. This is optional.") },
                             confirmButton = {
                                 TextButton(onClick = {
-                                    globalClass.preferencesManager.hasCompletedBatteryOptimizationPrompt = true
                                     showBatteryPrompt = false
                                     try {
                                         startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
@@ -165,7 +158,7 @@ class MainActivity : BaseActivity() {
                             },
                             dismissButton = {
                                 TextButton(onClick = {
-                                    globalClass.preferencesManager.hasCompletedBatteryOptimizationPrompt = true
+                                    globalClass.preferencesManager.batteryOptimizationReminderDeclined = true
                                     showBatteryPrompt = false
                                 }) { Text("Don't remind again") }
                             }

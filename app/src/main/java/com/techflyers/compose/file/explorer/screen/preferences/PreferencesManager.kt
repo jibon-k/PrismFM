@@ -47,8 +47,10 @@ class PreferencesManager {
         getPreferencesKey = { booleanPreferencesKey(it) }
     )
 
-    var hasCompletedBatteryOptimizationPrompt by prefMutableState(
-        keyName = "hasCompletedBatteryOptimizationPrompt",
+    // Only an explicit "Don't remind again". New key on purpose: the old one was also set when the app
+    // was merely exempt at the time, which hid the reminder after an update reset the exemption (#130).
+    var batteryOptimizationReminderDeclined by prefMutableState(
+        keyName = "batteryOptimizationReminderDeclined",
         defaultValue = false,
         getPreferencesKey = { booleanPreferencesKey(it) }
     )
