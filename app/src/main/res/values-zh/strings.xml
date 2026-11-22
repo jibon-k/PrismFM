@@ -500,4 +500,6 @@
     <string name="color">颜色</string>
     <string name="default_text">默认</string>
     <string name="customize_pinned_item">自定义固定项</string>
+    <string name="qs_tile_ftp">FTP 服务器</string>
+    <string name="qs_tile_web_share">网页共享</string>
 </resources>

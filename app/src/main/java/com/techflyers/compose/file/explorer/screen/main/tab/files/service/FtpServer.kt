@@ -19,9 +19,11 @@ object FtpServer {
     private var password = ""
     private var anonymous = true
     private var isActive = false
+    private var configured = false
     private val activeSessions = mutableListOf<FtpSession>()
 
     fun configure(port: Int, homeDir: String, username: String, password: String, anonymous: Boolean) {
+        configured = true
         this.port = port
         this.homeDir = homeDir
         this.username = username
@@ -65,6 +67,9 @@ object FtpServer {
     }
 
     fun isRunning(): Boolean = isActive
+
+    /** True once the FTP screen has set port/folder/credentials in this process and they allow a start. */
+    fun canStartWithLastSettings(): Boolean = configured && (anonymous || password.isNotEmpty())
     fun getPort(): Int = port
     fun getHomeDir(): String = homeDir
     fun getUsername(): String = username

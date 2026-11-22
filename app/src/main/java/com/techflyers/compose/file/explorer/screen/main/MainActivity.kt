@@ -95,6 +95,13 @@ import androidx.compose.ui.input.pointer.positionChange
 
 
 class MainActivity : BaseActivity() {
+    companion object {
+        /** Extra used by the Quick Settings tiles to open a tool tab. */
+        const val EXTRA_OPEN_TOOL = "open_tool"
+        const val TOOL_FTP = "ftp"
+        const val TOOL_WEB_SHARE = "web_share"
+    }
+
     private val HOME_SCREEN_SHORTCUT_EXTRA_KEY = "filePath"
     private var isRestoringFromSavedState = false
 
@@ -748,6 +755,7 @@ class MainActivity : BaseActivity() {
     private fun hasIntent(): Boolean {
         val i = intent ?: return false
         return i.hasExtra(HOME_SCREEN_SHORTCUT_EXTRA_KEY) ||
+                i.hasExtra(EXTRA_OPEN_TOOL) ||
                 i.hasExtra(android.content.pm.PackageInstaller.EXTRA_STATUS) ||
                 i.hasExtra(com.techflyers.compose.file.explorer.screen.openwith.OpenWithDispatchActivity.EXTRA_OPEN_ARCHIVE) ||
                 i.hasExtra(com.techflyers.compose.file.explorer.screen.openwith.OpenWithDispatchActivity.EXTRA_OPEN_APK) ||
@@ -757,6 +765,13 @@ class MainActivity : BaseActivity() {
     private fun handleIntent() {
         val currentIntent = intent ?: return
         when {
+            currentIntent.hasExtra(EXTRA_OPEN_TOOL) -> {
+                when (currentIntent.getStringExtra(EXTRA_OPEN_TOOL)) {
+                    TOOL_FTP -> globalClass.mainActivityManager.openToolInNewTab(FtpServerTab())
+                    TOOL_WEB_SHARE -> globalClass.mainActivityManager.openToolInNewTab(WebSharingTab())
+                }
+                intent = null
+            }
             currentIntent.hasExtra(android.content.pm.PackageInstaller.EXTRA_STATUS) -> {
                 val status = currentIntent.getIntExtra(
                     android.content.pm.PackageInstaller.EXTRA_STATUS,

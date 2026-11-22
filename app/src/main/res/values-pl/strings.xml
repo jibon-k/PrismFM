@@ -466,4 +466,6 @@
     <string name="color">Kolor</string>
     <string name="default_text">Domyślny</string>
     <string name="customize_pinned_item">Dostosuj przypięty element</string>
+    <string name="qs_tile_ftp">Serwer FTP</string>
+    <string name="qs_tile_web_share">Udostępnianie w sieci</string>
 </resources>

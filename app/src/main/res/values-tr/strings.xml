@@ -467,4 +467,6 @@
     <string name="color">Renk</string>
     <string name="default_text">Varsayılan</string>
     <string name="customize_pinned_item">Sabitlenmiş öğeyi özelleştir</string>
+    <string name="qs_tile_ftp">FTP sunucusu</string>
+    <string name="qs_tile_web_share">Web paylaşımı</string>
 </resources>

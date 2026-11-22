@@ -485,4 +485,6 @@
     <string name="color">Color</string>
     <string name="default_text">Predeterminado</string>
     <string name="customize_pinned_item">Personalizar elemento fijado</string>
+    <string name="qs_tile_ftp">Servidor FTP</string>
+    <string name="qs_tile_web_share">Compartir por web</string>
 </resources>

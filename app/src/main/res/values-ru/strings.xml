@@ -466,4 +466,6 @@
     <string name="color">Цвет</string>
     <string name="default_text">По умолчанию</string>
     <string name="customize_pinned_item">Настроить закреплённый элемент</string>
+    <string name="qs_tile_ftp">FTP-сервер</string>
+    <string name="qs_tile_web_share">Веб-доступ</string>
 </resources>

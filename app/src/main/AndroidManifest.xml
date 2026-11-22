@@ -633,6 +633,34 @@
             android:name=".screen.main.tab.files.service.WebSharingForegroundService"
             android:foregroundServiceType="dataSync" />
 
+        <service
+            android:name=".screen.main.tab.files.service.FtpTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_ftp"
+            android:label="@string/qs_tile_ftp"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".screen.main.tab.files.service.WebSharingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_web_share"
+            android:label="@string/qs_tile_web_share"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <!-- WorkManager foreground service declaration for Android 14+ (API 34+) -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
