@@ -239,7 +239,7 @@
     <string name="file_operation">Operacja na plikach</string>
     <string name="appearance">Wygląd</string>
     <string name="disable_pull_down_to_refresh">Wyłącz odświeżanie przez przeciągnięcie w dół</string>
-    <string name="skip_home_when_tab_closed">Pomiń ekran główny przy zamykaniu kart</string>
+    <string name="skip_home_when_tab_closed">Pomiń kartę główną przy cofaniu</string>
     <string name="file_list">Lista plików</string>
     <string name="behavior">Zachowanie</string>
     <string name="unlimited">Bez ograniczeń</string>

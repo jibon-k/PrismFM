@@ -249,7 +249,7 @@ fun BehaviorContainer() {
 
         PreferenceItem(
             label = stringResource(R.string.skip_home_when_tab_closed),
-            supportingText = "Switch directly to the adjacent file tab instead of returning to the Home tab when closing a tab",
+            supportingText = "When you press Back at the start of a tab's history, don't replace the tab with a Home tab. Back then closes the tab (if \"Back navigation to close tabs\" is on) or leaves the app. The tab close button is not affected.",
             icon = Icons.Rounded.Home,
             switchState = prefs.skipHomeWhenTabClosed,
             onSwitchChange = { prefs.skipHomeWhenTabClosed = it }

@@ -239,7 +239,7 @@
     <string name="file_operation">Opération sur les fichiers</string>
     <string name="appearance">Apparence</string>
     <string name="disable_pull_down_to_refresh">Désactiver le rafraîchissement par glissement</string>
-    <string name="skip_home_when_tab_closed">Ignorer l\'écran d\'accueil lors de la fermeture des onglets</string>
+    <string name="skip_home_when_tab_closed">Ignorer l\'onglet Accueil avec Retour</string>
     <string name="file_list">Liste de fichiers</string>
     <string name="behavior">Comportement</string>
     <string name="unlimited">Illimité</string>

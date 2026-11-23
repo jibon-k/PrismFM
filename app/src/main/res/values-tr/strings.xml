@@ -240,7 +240,7 @@
     <string name="file_operation">"Dosya İşlemi"</string>
     <string name="appearance">"Görünüm"</string>
     <string name="disable_pull_down_to_refresh">"Yenilemek için aşağı çekmeyi devre dışı bırakın"</string>
-    <string name="skip_home_when_tab_closed">"Sekmeleri kapatırken ana ekranı atla"</string>
+    <string name="skip_home_when_tab_closed">"Geri tuşunda Ana sekmeyi atla"</string>
     <string name="file_list">"Dosya Listesi"</string>
     <string name="behavior">"Davranış"</string>
     <string name="unlimited">"Sınırsız"</string>

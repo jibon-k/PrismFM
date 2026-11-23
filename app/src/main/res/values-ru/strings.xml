@@ -239,7 +239,7 @@
     <string name="file_operation">Операция с файлом</string>
     <string name="appearance">Внешний вид</string>
     <string name="disable_pull_down_to_refresh">Отключить потягивание для обновления</string>
-    <string name="skip_home_when_tab_closed">Пропустить главную при закрытии вкладок</string>
+    <string name="skip_home_when_tab_closed">Пропускать вкладку «Главная» при нажатии «Назад»</string>
     <string name="file_list">Список файлов</string>
     <string name="behavior">Поведение</string>
     <string name="unlimited">Неограниченно</string>

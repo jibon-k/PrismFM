@@ -727,7 +727,7 @@ class MainActivityManager {
             activeForParent.parentTab = null
         }
 
-        // Replace the active tab with the home tab in-place (if turned on in settings)
+        // Replace the active tab with the home tab in-place (unless "Skip Home tab on Back" is on)
         if (getActiveTab() !is HomeTab && !globalClass.preferencesManager.skipHomeWhenTabClosed) {
             isExitingViaBackPress = true
             recordClosedTab(activeForParent, selectedTabIndex)

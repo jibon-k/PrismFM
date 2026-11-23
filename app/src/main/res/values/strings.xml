@@ -311,7 +311,7 @@
     <string name="file_operation">File Operation</string>
     <string name="appearance">Appearance</string>
     <string name="disable_pull_down_to_refresh">Disable pull down to refresh</string>
-    <string name="skip_home_when_tab_closed">Skip home screen when closing tabs</string>
+    <string name="skip_home_when_tab_closed">Skip Home tab on Back</string>
     <string name="file_list">File List</string>
     <string name="behavior">Behavior</string>
     <string name="unlimited">Unlimited</string>

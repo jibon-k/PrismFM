@@ -239,7 +239,7 @@
     <string name="file_operation">عملیات فایل</string>
     <string name="appearance">ظاهر</string>
     <string name="disable_pull_down_to_refresh">غیرفعال کردن کشیدن پایین برای تازه‌سازی</string>
-    <string name="skip_home_when_tab_closed">رد کردن صفحه اصلی هنگام بستن تب‌ها</string>
+    <string name="skip_home_when_tab_closed">رد کردن تب خانه با دکمه بازگشت</string>
     <string name="file_list">لیست فایل ها</string>
     <string name="behavior">رفتار</string>
     <string name="unlimited">نامحدود</string>

@@ -249,7 +249,7 @@
     <string name="file_operation">文件操作</string>
     <string name="appearance">外观</string>
     <string name="disable_pull_down_to_refresh">禁用下拉刷新</string>
-    <string name="skip_home_when_tab_closed">关闭标签页时跳过主页</string>
+    <string name="skip_home_when_tab_closed">按返回键时跳过主页标签页</string>
     <string name="file_list">文件列表</string>
     <string name="behavior">行为</string>
     <string name="unlimited">无限制</string>

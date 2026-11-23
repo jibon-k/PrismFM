@@ -249,7 +249,7 @@
     <string name="file_operation">Operación de archivo</string>
     <string name="appearance">Apariencia</string>
     <string name="disable_pull_down_to_refresh">Deshabilitar arrastrar hacia abajo para actualizar</string>
-    <string name="skip_home_when_tab_closed">Omitir pantalla de inicio al cerrar pestañas</string>
+    <string name="skip_home_when_tab_closed">Omitir pestaña de inicio al pulsar Atrás</string>
     <string name="file_list">Lista de archivos</string>
     <string name="behavior">Comportamiento</string>
     <string name="unlimited">Ilimitado</string>

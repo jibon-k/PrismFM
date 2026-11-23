@@ -239,7 +239,7 @@
     <string name="file_operation">Operação de Arquivo</string>
     <string name="appearance">Aparência</string>
     <string name="disable_pull_down_to_refresh">Desabilitar puxar para atualizar</string>
-    <string name="skip_home_when_tab_closed">Pular tela inicial ao fechar abas</string>
+    <string name="skip_home_when_tab_closed">Pular aba inicial ao voltar</string>
     <string name="file_list">Lista de Arquivos</string>
     <string name="behavior">Comportamento</string>
     <string name="unlimited">Ilimitado</string>
