@@ -133,6 +133,10 @@ class App : Application(), coil3.SingletonImageLoader.Factory {
         setupGlobalExceptionHandler()
 
         appContext = this
+        // Read settings from disk in the background so MainActivity's first setting read doesn't block the UI thread.
+        com.techflyers.compose.file.explorer.screen.preferences.misc.prefWriteScope.launch {
+            com.techflyers.compose.file.explorer.screen.preferences.misc.getInitialPreferencesSnapshot()
+        }
 
         cleanOnExitDir()
         initRecycleBinCleanup()
