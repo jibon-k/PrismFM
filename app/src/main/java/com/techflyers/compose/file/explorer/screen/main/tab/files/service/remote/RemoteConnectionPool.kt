@@ -40,7 +40,14 @@ object RemoteConnectionPool {
         }
     }
 
+    private const val THUMBNAIL_SUFFIX = "#thumbnails"
+
+    /** Separate session so thumbnail downloads don't block browsing on the main session's lock. */
+    fun thumbnailClientFor(connection: NetworkConnectionModel): RemoteClient =
+        clientFor(connection.copy(id = connection.id + THUMBNAIL_SUFFIX))
+
     fun release(connectionId: String) {
+        if (!connectionId.endsWith(THUMBNAIL_SUFFIX)) release(connectionId + THUMBNAIL_SUFFIX)
         val removed = synchronized(lock) {
             sessions.remove(connectionId)
         }

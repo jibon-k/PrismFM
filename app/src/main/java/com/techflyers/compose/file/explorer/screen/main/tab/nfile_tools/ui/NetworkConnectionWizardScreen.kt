@@ -77,6 +77,7 @@ fun NetworkConnectionWizardScreen(tab: NetworkConnectionWizardTab) {
     var sftpCompression by remember(editing?.id) { mutableStateOf(editing?.effectiveSftpCompression ?: false) }
     var smbDomain by remember(editing?.id) { mutableStateOf(editing?.effectiveSmbDomain ?: "") }
     var smbEnableSmb2 by remember(editing?.id) { mutableStateOf(editing?.effectiveSmbEnableSmb2 ?: true) }
+    var showThumbnails by remember(editing?.id) { mutableStateOf(editing?.effectiveShowThumbnails ?: false) }
     var showAdvancedOptions by remember(editing?.id) { mutableStateOf(false) }
 
     var isTesting by remember { mutableStateOf(false) }
@@ -146,7 +147,8 @@ fun NetworkConnectionWizardScreen(tab: NetworkConnectionWizardTab) {
             verifySslCert = verifySslCert,
             sftpCompression = sftpCompression,
             smbDomain = smbDomain.trim(),
-            smbEnableSmb2 = smbEnableSmb2
+            smbEnableSmb2 = smbEnableSmb2,
+            showThumbnails = showThumbnails
         )
     }
 
@@ -924,6 +926,30 @@ fun NetworkConnectionWizardScreen(tab: NetworkConnectionWizardTab) {
                                     onCheckedChange = { smbEnableSmb2 = it }
                                 )
                             }
+                        }
+
+                        // Image thumbnails (off by default: downloads files over the network)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Show Thumbnails",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Download images up to 20 MB to preview them (uses data)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = showThumbnails,
+                                onCheckedChange = { showThumbnails = it }
+                            )
                         }
 
                         // Timeouts & Keepalive: 2 clean rows

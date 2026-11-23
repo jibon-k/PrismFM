@@ -1,6 +1,8 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.coil
 
+import com.techflyers.compose.file.explorer.coil.remote.RemoteFileFetcher
 import com.techflyers.compose.file.explorer.screen.main.tab.files.holder.ContentHolder
+import com.techflyers.compose.file.explorer.screen.main.tab.files.holder.RemoteFileHolder
 import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileMimeType.apkBundleFileType
 import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileMimeType.apkFileType
 import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileMimeType.audioFileType
@@ -11,6 +13,7 @@ import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileMimeT
 import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileMimeType.videoFileType
 
 fun canUseCoil(contentHolder: ContentHolder): Boolean {
+    if (contentHolder is RemoteFileHolder) return RemoteFileFetcher.supports(contentHolder)
     val ext = contentHolder.extension.lowercase()
     return (contentHolder.isFile()
             && (imageFileType.contains(ext)

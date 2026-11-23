@@ -27,6 +27,7 @@ import com.techflyers.compose.file.explorer.coil.comic.ComicCoverDecoder
 import com.techflyers.compose.file.explorer.coil.document.OfficeFileDecoder
 import com.techflyers.compose.file.explorer.coil.epub.EpubCoverDecoder
 import com.techflyers.compose.file.explorer.coil.pdf.PdfFileDecoder
+import com.techflyers.compose.file.explorer.coil.remote.RemoteFileFetcher
 import com.techflyers.compose.file.explorer.coil.zip.ZipFileFetcher
 import com.techflyers.compose.file.explorer.coil.zip.ZipFileKeyer
 import com.techflyers.compose.file.explorer.common.FileExplorerLogger
@@ -279,6 +280,8 @@ class App : Application(), coil3.SingletonImageLoader.Factory {
                 add(AudioFileDecoder.Factory())
                 add(ZipFileFetcher.Factory())
                 add(ZipFileKeyer())
+                add(RemoteFileFetcher.Factory())
+                add(RemoteFileFetcher.RemoteKeyer())
             }
             .build()
     }
