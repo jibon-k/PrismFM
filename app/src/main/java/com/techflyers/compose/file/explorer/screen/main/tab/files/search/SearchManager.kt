@@ -1,5 +1,6 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.search
 
+import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -263,6 +264,7 @@ class SearchManager {
                     searchInList(snapshot, searchPattern)
                 } else {
                     internalProgress = -1f
+                    if (canUseNameIndex(tab.activeFolder)) addNameIndexHits(tab.activeFolder.uniquePath)
                     searchInFolder(tab.activeFolder, searchPattern)
                     if (tab.isHomeSearchTab && globalClass.preferencesManager.searchExternalStorageFromHome) {
                         val primaryPath = tab.activeFolder.uniquePath
@@ -288,11 +290,38 @@ class SearchManager {
             } finally {
                 isSearching = false
                 uiUpdateJob?.cancel()
+                FileNameIndex.refreshInBackground() // first call builds the index; later calls re-list changed folders
                 withContext(Dispatchers.Main) {
                     updateUiState()
                     flushPendingResults()
                 }
                 internalCurrentFile = emptyString
+            }
+        }
+    }
+
+    /** The name index can only answer plain filename searches inside primary storage. */
+    private fun canUseNameIndex(folder: ContentHolder): Boolean {
+        val o = searchOptions
+        return folder is LocalFileHolder && searchQuery.isNotEmpty() && !o.useRegex && !o.searchByExtension &&
+            !o.searchInFileContent && !o.hasActiveFilters() &&
+            isInsideTree(folder.uniquePath, Environment.getExternalStorageDirectory().absolutePath)
+    }
+
+    /** Shows index hits right away; the live walk that follows confirms them and adds anything new. */
+    private fun addNameIndexHits(root: String) {
+        val hits = try {
+            FileNameIndex.get(globalClass.preferencesManager.showHiddenFiles)
+                .search(searchQuery, root, searchOptions.maxResults) { matchesQuery(it, null) }
+        } catch (e: Exception) {
+            logger.logError(e)
+            return
+        }
+        for (file in hits) {
+            if (!isSearching) return
+            // The index can be stale: only files still on disk are shown.
+            if (file.exists()) {
+                addSearchResult(SearchResult(file = LocalFileHolder(file), matchType = SearchResult.MatchType.FILENAME))
             }
         }
     }
