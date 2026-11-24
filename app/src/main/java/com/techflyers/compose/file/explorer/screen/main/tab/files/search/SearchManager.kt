@@ -24,8 +24,12 @@ import com.techflyers.compose.file.explorer.screen.main.tab.files.search.ai.Sema
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.io.BufferedReader
@@ -33,6 +37,7 @@ import java.io.File
 import java.io.FileReader
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Pattern
 
 class SearchManager {
@@ -72,8 +77,10 @@ class SearchManager {
     private val dirEntryIndexCache = ConcurrentHashMap<String, CachedDirEntries>()
     private val seenResultKeys = ConcurrentHashMap.newKeySet<String>()
 
-    private var internalProgress = 0f
-    private var internalCurrentFile = emptyString
+    // Written by several search workers at once, read by the UI loop.
+    @Volatile private var internalProgress = 0f
+    @Volatile private var internalCurrentFile = emptyString
+    private val resultCount = AtomicInteger(0)
     private val uiUpdateInterval = 80L
 
     private val pendingResults = ConcurrentLinkedQueue<SearchResult>()
@@ -225,8 +232,6 @@ class SearchManager {
         searchJob?.cancel()
         uiUpdateJob?.cancel()
         clearResults()
-        pendingResults.clear()
-        seenResultKeys.clear()
         isSearching = true
         searchProgress = 0f
         internalProgress = 0f
@@ -305,6 +310,8 @@ class SearchManager {
     private fun addSearchResult(result: SearchResult) {
         val key = "${result.file.uniquePath}|${result.matchType}|${result.lineNumber ?: 0}"
         if (!seenResultKeys.add(key)) return
+        // Atomic count so parallel workers never add more than maxResults.
+        if (resultCount.incrementAndGet() > searchOptions.maxResults) return
         pendingResults.add(result)
     }
 
@@ -333,6 +340,7 @@ class SearchManager {
         searchResults.clear()
         pendingResults.clear()
         seenResultKeys.clear()
+        resultCount.set(0)
         searchProgress = 0f
         currentSearchingFile = emptyString
         internalProgress = 0f
@@ -399,15 +407,16 @@ class SearchManager {
         searchPattern: Pattern?
     ) {
         if (!isSearching || !folder.isFolder) return
-        try {
-            var processedItems = 0
-            val visitedCanonicalDirs = HashSet<String>()
-            val skipSystemPaths = setOf("/proc", "/sys", "/dev")
-            val rootCanonical = (folder as? LocalFileHolder)
-                ?.let { runCatching { it.file.canonicalPath }.getOrNull() ?: it.uniquePath }
+        val visitedCanonicalDirs = ConcurrentHashMap.newKeySet<String>()
+        val skipSystemPaths = setOf("/proc", "/sys", "/dev")
+        val rootCanonical = (folder as? LocalFileHolder)
+            ?.let { runCatching { it.file.canonicalPath }.getOrNull() ?: it.uniquePath }
+        // Each folder is its own coroutine; at most this many list and match at the same time.
+        val workers = Semaphore(SEARCH_PARALLELISM)
 
+        coroutineScope {
             suspend fun processFolder(currentFolder: ContentHolder) {
-                if (!isSearching) return
+                if (!isSearching || !isActive || getTotalResultsCount() >= searchOptions.maxResults) return
                 if (currentFolder.uniquePath in skipSystemPaths) return
 
                 // Only symlinks can loop or revisit in a tree walk, so only they pay for canonicalPath.
@@ -417,47 +426,34 @@ class SearchManager {
                         ?: currentFolder.uniquePath
                     if (isInsideTree(canonical, rootCanonical) || !visitedCanonicalDirs.add(canonical)) return
                 }
+                if (!currentFolder.isFolder) return
 
-                if (currentFolder.isFolder) {
-                    try {
-                        val folderContent = getIndexedFolderContent(currentFolder)
-                        val subfolders = mutableListOf<ContentHolder>()
-                        for (item in folderContent) {
-                            if (!isSearching) return
-
-                            updateInternalProgress(-1f, item.displayName)
-                            processedItems++
-
-                            searchInItem(item, searchPattern)
-                            if (item.isFolder) {
-                                subfolders.add(item)
-                            }
-
-                            if (getTotalResultsCount() >= searchOptions.maxResults) return
-
-                            if (processedItems % 80 == 0) {
-                                yield()
-                            }
-                        }
-                        for (sub in subfolders) {
-                            if (!isSearching || getTotalResultsCount() >= searchOptions.maxResults) return
-                            processFolder(sub)
-                        }
-                    } catch (_: Exception) {
-                        // Skip folders that can't be accessed
+                val subfolders = mutableListOf<ContentHolder>()
+                try {
+                    var processedItems = 0
+                    for (item in getIndexedFolderContent(currentFolder)) {
+                        if (!isSearching || !isActive) return
+                        updateInternalProgress(-1f, item.displayName)
+                        searchInItem(item, searchPattern)
+                        if (item.isFolder) subfolders.add(item)
+                        if (getTotalResultsCount() >= searchOptions.maxResults) return
+                        if (++processedItems % 80 == 0) yield()
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return // Skip folders that can't be accessed
+                }
+                for (sub in subfolders) {
+                    launch { workers.withPermit { processFolder(sub) } }
                 }
             }
 
-            processFolder(folder)
-        } catch (_: Exception) {
-            // folder access errors
+            launch { workers.withPermit { processFolder(folder) } }
         }
     }
 
-    private fun getTotalResultsCount(): Int {
-        return searchResults.size + pendingResults.size
-    }
+    private fun getTotalResultsCount(): Int = resultCount.get()
 
     private suspend fun searchInItem(
         item: ContentHolder,
@@ -597,6 +593,8 @@ class SearchManager {
         return extension in editableExtensions || extension in codeExtensions
     }
 }
+
+private const val SEARCH_PARALLELISM = 4
 
 /** True if [path] is [root] or below it. Both must be canonical. "/a" is not inside "/ab". */
 internal fun isInsideTree(path: String, root: String?): Boolean {
