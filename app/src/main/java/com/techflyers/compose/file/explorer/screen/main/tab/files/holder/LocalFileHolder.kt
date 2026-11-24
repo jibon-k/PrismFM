@@ -46,6 +46,10 @@ import com.techflyers.compose.file.explorer.screen.viewer.markdown.MarkdownViewe
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.PdfViewerActivity
 import com.techflyers.compose.file.explorer.screen.viewer.spreadsheet.SpreadsheetViewerActivity
 import com.techflyers.compose.file.explorer.screen.viewer.video.VideoPlayerActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -414,113 +418,31 @@ class LocalFileHolder(
             return combinedList
         }
 
-        val result = ArrayList<LocalFileHolder>()
-        var listed = false
-
-        // Fast streaming directory read with single-stat lstat
-        try {
-            val dirPath = file.toPath()
-            java.nio.file.Files.newDirectoryStream(dirPath).use { stream ->
-                for (entry in stream) {
-                    val entryName = entry.fileName.toString()
-                    if (inRecycleBin && entryName == "metadata.json") continue
-
-                    val childFile = entry.toFile()
-                    var isDir = false
-                    var size = 0L
-                    var mtime = 0L
-                    var statObj: StructStat? = null
-
-                    try {
-                        val stat = Os.lstat(childFile.absolutePath)
-                        statObj = stat
-                        val isLnk = OsConstants.S_ISLNK(stat.st_mode)
-                        isDir = if (isLnk) {
-                            try {
-                                val targetStat = Os.stat(childFile.absolutePath)
-                                OsConstants.S_ISDIR(targetStat.st_mode)
-                            } catch (_: Exception) {
-                                false
-                            }
-                        } else {
-                            OsConstants.S_ISDIR(stat.st_mode)
-                        }
-                        size = stat.st_size
-                        mtime = stat.st_mtime * 1000L
-                    } catch (_: Exception) {
-                        isDir = childFile.isDirectory
-                        size = childFile.length()
-                        mtime = childFile.lastModified()
-                    }
-
-                    if (isDir) folderCount++ else fileCount++
-                    result.add(
-                        LocalFileHolder(
-                            file = childFile,
-                            cachedName = entryName,
-                            cachedIsDir = isDir,
-                            cachedSize = size,
-                            cachedLastModified = mtime,
-                            cachedLstat = statObj
-                        )
-                    )
-                }
-            }
-            listed = true
+        // Read names first (one cheap readdir), then lstat each child. On /storage/emulated every
+        // lstat is a FUSE round trip and that dominates big folders (DCIM/Camera), so big folders
+        // stat in parallel chunks. Every sort mode (folders-first, date, size) needs all stats
+        // before the first item can be placed, so this cannot be split into a partial list.
+        val children: List<File>? = try {
+            java.nio.file.Files.newDirectoryStream(file.toPath()).use { stream -> stream.map { it.toFile() } }
         } catch (_: Throwable) {
-            // Fallback to file.listFiles() with single-stat capture
-            val list = file.listFiles()
-            if (list != null) {
-                for (child in list) {
-                    val childName = child.name
-                    if (inRecycleBin && childName == "metadata.json") continue
-
-                    var isDir = false
-                    var size = 0L
-                    var mtime = 0L
-                    var statObj: StructStat? = null
-
-                    try {
-                        val stat = Os.lstat(child.absolutePath)
-                        statObj = stat
-                        val isLnk = OsConstants.S_ISLNK(stat.st_mode)
-                        isDir = if (isLnk) {
-                            try {
-                                val targetStat = Os.stat(child.absolutePath)
-                                OsConstants.S_ISDIR(targetStat.st_mode)
-                            } catch (_: Exception) {
-                                false
-                            }
-                        } else {
-                            OsConstants.S_ISDIR(stat.st_mode)
-                        }
-                        size = stat.st_size
-                        mtime = stat.st_mtime * 1000L
-                    } catch (_: Exception) {
-                        isDir = child.isDirectory
-                        size = child.length()
-                        mtime = child.lastModified()
-                    }
-
-                    if (isDir) folderCount++ else fileCount++
-                    result.add(
-                        LocalFileHolder(
-                            file = child,
-                            cachedName = childName,
-                            cachedIsDir = isDir,
-                            cachedSize = size,
-                            cachedLastModified = mtime,
-                            cachedLstat = statObj
-                        )
-                    )
-                }
-                listed = true
-            }
+            file.listFiles()?.asList()
         }
 
-        if (listed) {
+        if (children != null) {
+            val entries = if (inRecycleBin) children.filter { it.name != "metadata.json" } else children
+            // parallel only above 1,000 entries so nested runBlocking callers can't starve Dispatchers.IO; use a dedicated pool if that ever shows up.
+            val result: List<LocalFileHolder> = if (entries.size <= 1000) {
+                entries.map { statChild(it) }
+            } else {
+                coroutineScope {
+                    entries.chunked((entries.size + 7) / 8).map { chunk ->
+                        async(Dispatchers.IO) { chunk.map { statChild(it) } }
+                    }.awaitAll().flatten()
+                }
+            }
+            result.forEach { if (it.isFolder) folderCount++ else fileCount++ }
             contentCountCache.put("${file.absolutePath}:$lastModified", ContentCount(fileCount, folderCount))
-            return result
+            return ArrayList(result)
         }
 
         if (com.techflyers.compose.file.explorer.screen.main.tab.files.shizuku.ShizukuManager.isPrivileged) {
@@ -530,6 +452,24 @@ class LocalFileHolder(
         }
 
         return arrayListOf()
+    }
+
+    private fun statChild(child: File): LocalFileHolder {
+        val stat = try {
+            Os.lstat(child.absolutePath)
+        } catch (_: Exception) {
+            return LocalFileHolder(child, child.name, child.isDirectory, child.length(), child.lastModified(), null)
+        }
+        val isDir = if (OsConstants.S_ISLNK(stat.st_mode)) {
+            try {
+                OsConstants.S_ISDIR(Os.stat(child.absolutePath).st_mode)
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            OsConstants.S_ISDIR(stat.st_mode)
+        }
+        return LocalFileHolder(child, child.name, isDir, stat.st_size, stat.st_mtime * 1000L, stat)
     }
 
     override suspend fun getParent(): ContentHolder? =
