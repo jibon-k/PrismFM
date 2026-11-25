@@ -173,6 +173,18 @@ class LocalFileHolder(
         private val pdfPageCache = android.util.LruCache<String, Int>(500)
         private val archiveRatioCache = android.util.LruCache<String, String>(500)
         private val contentCountCache = android.util.LruCache<String, ContentCount>(1000)
+        // Listings of big folders, reused while the folder's own change time is the same (add, delete and rename change it).
+        // a file edited in place keeps its old size/date here until the folder changes or the app restarts.
+        private class FolderListing(val changeTime: Long, val items: List<LocalFileHolder>)
+        private val bigFolderListingCache = android.util.LruCache<String, FolderListing>(8)
+
+        private fun folderChangeTime(path: String): Long? = try {
+            val st = Os.stat(path)
+            if (android.os.Build.VERSION.SDK_INT >= 27) st.st_mtim.tv_sec * 1_000_000_000L + st.st_mtim.tv_nsec
+            else st.st_mtime * 1_000_000_000L
+        } catch (_: Exception) {
+            null
+        }
         private val videoDurationCache = android.util.LruCache<String, String>(500)
         private val apkLabelCache = android.util.LruCache<String, Pair<String, String>>(500)
         // Throttle heavy native/IO metadata inspectors (PdfRenderer, ZipFile, MediaMetadataRetriever, PackageManager)
@@ -418,6 +430,12 @@ class LocalFileHolder(
             return combinedList
         }
 
+        val changeTime = folderChangeTime(file.absolutePath)
+        bigFolderListingCache.get(file.absolutePath)?.takeIf { changeTime != null && it.changeTime == changeTime }?.let { cached ->
+            cached.items.forEach { if (it.isFolder) folderCount++ else fileCount++ }
+            return ArrayList(cached.items)
+        }
+
         // Read names first (one cheap readdir), then lstat each child. On /storage/emulated every
         // lstat is a FUSE round trip and that dominates big folders (DCIM/Camera), so big folders
         // stat in parallel chunks. Every sort mode (folders-first, date, size) needs all stats
@@ -442,6 +460,8 @@ class LocalFileHolder(
             }
             result.forEach { if (it.isFolder) folderCount++ else fileCount++ }
             contentCountCache.put("${file.absolutePath}:$lastModified", ContentCount(fileCount, folderCount))
+            // Change time read before listing, so a change during the listing makes the next open list again.
+            if (entries.size > 1000 && changeTime != null) bigFolderListingCache.put(file.absolutePath, FolderListing(changeTime, result))
             return ArrayList(result)
         }
 
