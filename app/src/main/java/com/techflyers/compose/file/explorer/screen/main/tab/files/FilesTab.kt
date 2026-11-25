@@ -1212,8 +1212,15 @@ class FilesTab(
 
         withContext(Dispatchers.Main) {
             if (requestGeneration == listingGeneration.get() && !headerStateApplied) {
+                val viewTypeChanged = newViewConfig.viewType != viewConfig.viewType
                 applyFolderHeaderStateOnMain()
                 headerStateApplied = true
+                // Don't draw the previous folder's items in this folder's list/grid layout while it loads.
+                if (viewTypeChanged) {
+                    activeFolderContent.clear()
+                    updateContentSnapshot()
+                    isLoading = true
+                }
             }
         }
 
@@ -1222,6 +1229,9 @@ class FilesTab(
             val loadingIndicatorJob = launch(Dispatchers.Main) {
                 kotlinx.coroutines.delay(90)
                 if (requestGeneration == listingGeneration.get()) {
+                    // Slow folder: show it empty with the spinner instead of the previous folder's items.
+                    activeFolderContent.clear()
+                    updateContentSnapshot()
                     isLoading = true
                 }
             }
