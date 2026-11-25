@@ -1,6 +1,7 @@
 package com.techflyers.compose.file.explorer.common.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.BottomSheetDefaults
@@ -11,12 +12,15 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +68,13 @@ fun BottomSheetDialog(
         }
     }
 
+    // Content that grows while the sheet is opening (e.g. after loading) leaves the sheet at the old, shorter
+    // height with its bottom off screen. Re-settle to the new expanded position whenever the size changes.
+    val scope = rememberCoroutineScope()
+    val resettleOnResize = Modifier.onSizeChanged {
+        if (sheetState.targetValue == SheetValue.Expanded) scope.launch { sheetState.expand() }
+    }
+
     ModalBottomSheet(
         onDismissRequest = {
             if (!preventSwipeDismiss) {
@@ -83,11 +94,12 @@ fun BottomSheetDialog(
                     .fillMaxWidth()
                     .then(if (openInFull) Modifier.fillMaxHeight() else Modifier)
                     .nestedScroll(blockDownwardSheetDrag)
+                    .then(resettleOnResize)
             ) {
                 content()
             }
         } else {
-            content()
+            Column(modifier = resettleOnResize) { content() }
         }
     }
 }
