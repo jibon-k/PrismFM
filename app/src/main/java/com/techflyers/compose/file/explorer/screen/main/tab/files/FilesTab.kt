@@ -186,7 +186,6 @@ class FilesTab(
 
     private data class CachedFolderListing(
         val mtime: Long,
-        val childCount: Int,
         val foldersCount: Int,
         val filesCount: Int,
         val showHidden: Boolean,
@@ -326,7 +325,6 @@ class FilesTab(
             if (canReload) reloadFiles()
         }
     }
-    private var lastKnownChildCount: Int = -1
     private var lastKnownCategoryCount: Int = -1
     private var lastKnownCategoryMaxDate: Long = -1L
 
@@ -1167,10 +1165,8 @@ class FilesTab(
             val cached = folderListingCache.get(item.uniquePath)
             if (cached != null) {
                 val currentMtime = item.file.lastModified()
-                val currentChildCount = item.file.list()?.size ?: -1
                 val currentShowHidden = globalClass.preferencesManager.showHiddenFiles
                 if (cached.mtime == currentMtime &&
-                    cached.childCount == currentChildCount &&
                     cached.showHidden == currentShowHidden
                 ) {
                     val effectiveSort = newSortingPrefs
@@ -1189,7 +1185,6 @@ class FilesTab(
                         }
                     }
                     lastKnownDirMtime = currentMtime
-                    lastKnownChildCount = currentChildCount
                     withContext(Dispatchers.Main) {
                         if (requestGeneration != listingGeneration.get()) return@withContext
                         isLoading = false
@@ -1246,9 +1241,7 @@ class FilesTab(
                         }
                     }
                     val dirMtime = localFolder.file.lastModified()
-                    val dirChildCount = localFolder.file.list()?.size ?: -1
                     lastKnownDirMtime = dirMtime
-                    lastKnownChildCount = dirChildCount
 
                     val sorted = localFolder.listSortedContent()
                     if (!isActive || requestGeneration != listingGeneration.get()) return@launch
@@ -1259,7 +1252,6 @@ class FilesTab(
                         localFolder.uniquePath,
                         CachedFolderListing(
                             mtime = dirMtime,
-                            childCount = dirChildCount,
                             foldersCount = count.folders,
                             filesCount = count.files,
                             showHidden = globalClass.preferencesManager.showHiddenFiles,
@@ -1592,11 +1584,6 @@ class FilesTab(
             val dir = (activeFolder as LocalFileHolder).file
             val currentMtime = dir.lastModified()
             if (lastKnownDirMtime != -1L && currentMtime != lastKnownDirMtime) {
-                reloadFiles()
-                return true
-            }
-            val childCount = dir.list()?.size ?: -1
-            if (lastKnownChildCount != -1 && childCount != -1 && childCount != lastKnownChildCount) {
                 reloadFiles()
                 return true
             }
