@@ -222,16 +222,10 @@ class FtpRemoteClient(
             localFile.delete()
         }
 
-        var totalSize = 0L
         val parent = RemotePaths.parent(remotePath) ?: "/"
         val name = RemotePaths.name(remotePath)
-        try {
-            val files = listDirectory(parent)
-            val matched = files.firstOrNull { it.name == name }
-            if (matched != null) {
-                totalSize = matched.size
-            }
-        } catch (_: Exception) {}
+        // One SIZE command instead of listing the whole parent folder for every download.
+        val totalSize = try { client.getSize(remotePath)?.trim()?.toLongOrNull() ?: 0L } catch (_: Exception) { 0L }
 
         onProgress(0.0)
 

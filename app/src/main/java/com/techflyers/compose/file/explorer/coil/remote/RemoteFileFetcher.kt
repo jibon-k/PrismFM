@@ -66,8 +66,8 @@ class RemoteFileFetcher(
         private const val MAX_SIZE = 20L * 1024 * 1024
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
 
-        // Caps parallel thumbnail downloads across all servers so a big folder can't flood them.
-        private val downloads = Semaphore(2)
+        // One download at a time: all thumbnails share one pooled client, and FTP can't run two transfers on one connection.
+        private val downloads = Semaphore(1)
 
         // Size + mtime in the key so a changed file gets a fresh thumbnail.
         private fun cacheKey(data: RemoteFileHolder) =
