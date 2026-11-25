@@ -209,12 +209,13 @@ class SftpRemoteClient(
 
         val remoteFile = client.open(remotePath, EnumSet.of(OpenMode.READ))
         try {
-            FileOutputStream(localFile).use { fos ->
+            // Read-ahead keeps up to 16 read requests in flight, so speed isn't one round trip per 32 KB chunk.
+            FileOutputStream(localFile).use { fos -> remoteFile.ReadAheadRemoteFileInputStream(16).use { input ->
                 val buffer = ByteArray(64 * 1024)
                 var offset = 0L
                 var bytesRead: Int
                 while (true) {
-                    bytesRead = remoteFile.read(offset, buffer, 0, buffer.size)
+                    bytesRead = input.read(buffer, 0, buffer.size)
                     if (bytesRead <= 0) break
                     fos.write(buffer, 0, bytesRead)
                     offset += bytesRead
@@ -222,7 +223,7 @@ class SftpRemoteClient(
                         onProgress((offset.toDouble() / totalSize).coerceIn(0.0, 1.0))
                     }
                 }
-            }
+            } }
             onProgress(1.0)
         } finally {
             try { remoteFile.close() } catch (_: Exception) {}
