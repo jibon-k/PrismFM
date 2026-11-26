@@ -38,13 +38,13 @@ markwon = "4.6.2"
 okhttp = "4.12.0"
 onnxruntime = "1.22.0"
 pdfbox-android = "2.0.27.0"
-sshj = "0.39.0"
+sshj = "0.40.0"
 mlkit-text-recognition = "16.0.1"
-commonsCompress = "1.26.2"
+commonsCompress = "1.28.0"
 jcifs-ng = "2.1.10"
 xz = "1.10"
 rtfparserkit = "1.16.0"
-workRuntimeKtx = "2.9.1"
+workRuntimeKtx = "2.12.0"
 
 [libraries]
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "workRuntimeKtx" }

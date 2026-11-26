@@ -208,8 +208,9 @@ dependencies {
     implementation("androidx.fragment:fragment-compose:1.8.5")
 
     implementation(libs.sshj)
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    // BouncyCastle 1.83+ (and sshj 0.41+, which needs it) ship Java 25 classes AGP 8.9 cannot transform; bump after an AGP upgrade.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.82")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.82")
 
     // SMB / CIFS support (discovery & client)
     implementation(libs.jcifs.ng) {
