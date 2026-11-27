@@ -523,7 +523,7 @@ object ExtendedMetadataProvider {
             add(ExifInterface.TAG_DATETIME_ORIGINAL, "Date Taken")
             add(ExifInterface.TAG_DATETIME_DIGITIZED, "Date Digitized")
             add(ExifInterface.TAG_DATETIME, "EXIF Modified Date")
-            add(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "Timezone Offset")
+            add("OffsetTimeOriginal", "Timezone Offset") // ExifInterface.TAG_OFFSET_TIME_ORIGINAL; the constant is missing in newer exifinterface
 
             add(ExifInterface.TAG_F_NUMBER, "Aperture") { "f/$it" }
             add(ExifInterface.TAG_EXPOSURE_TIME, "Exposure Time") { raw ->

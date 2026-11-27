@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -261,11 +262,14 @@ fun FileViewConfigDialog(
 
                             Space(8.dp)
 
+                            // 5 steps for grid (3-8), 4 steps for columns (1-5)
+                            val columnSliderState = remember(viewType) {
+                                if (viewType == ViewType.GRID.ordinal) SliderState(columnCount, 4, 3f..8f)
+                                else SliderState(columnCount, 3, 1f..5f)
+                            }
                             Slider(
-                                value = columnCount,
-                                onValueChange = { columnCount = it },
-                                valueRange = if (viewType == ViewType.GRID.ordinal) 3f..8f else 1f..5f,
-                                steps = if (viewType == ViewType.GRID.ordinal) 4 else 3, // 5 steps for grid (3-8), 4 steps for columns (1-5)
+                                state = columnSliderState,
+                                onValueChange = { columnSliderState.value = it; columnCount = it },
                                 modifier = Modifier.weight(1f),
                                 thumb = {
                                     Box(
@@ -319,11 +323,10 @@ fun FileViewConfigDialog(
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
+                        val itemSizeSliderState = remember { SliderState(itemSize.toFloat(), 3, 0f..4f) }
                         Slider(
-                            value = itemSize.toFloat(),
-                            onValueChange = { itemSize = it.roundToInt() },
-                            valueRange = 0f..4f,
-                            steps = 3,
+                            state = itemSizeSliderState,
+                            onValueChange = { itemSizeSliderState.value = it; itemSize = it.roundToInt() },
                             modifier = Modifier.fillMaxWidth(),
                             thumb = {
                                 Box(

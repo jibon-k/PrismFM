@@ -2,15 +2,15 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.jetbrains.kotlin.android)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.baselineprofile)
 }
 
 android {
     namespace = "com.techflyers.compose.file.explorer"
-    compileSdk = 36
-    compileSdkExtension = 19
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
@@ -74,6 +74,7 @@ android {
     packaging {
         resources {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md") // duplicated across BouncyCastle jars
         }
     }
 
@@ -84,10 +85,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-        apiVersion = "1.9"
-    }
 
     baselineProfile {
         dexLayoutOptimization = true
@@ -208,9 +205,8 @@ dependencies {
     implementation("androidx.fragment:fragment-compose:1.8.5")
 
     implementation(libs.sshj)
-    // BouncyCastle 1.83+ (and sshj 0.41+, which needs it) ship Java 25 classes AGP 8.9 cannot transform; bump after an AGP upgrade.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.82")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.82")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
 
     // SMB / CIFS support (discovery & client)
     implementation(libs.jcifs.ng) {
