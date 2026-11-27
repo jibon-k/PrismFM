@@ -185,7 +185,6 @@ dependencies {
     // Markdown Rendering
     implementation(libs.markwon.core)
     implementation(libs.markwon.tables)
-    implementation(libs.markwon.latex)
     implementation(libs.markwon.strikethrough)
     implementation(libs.markwon.tasklist)
     implementation(libs.markwon.image)
