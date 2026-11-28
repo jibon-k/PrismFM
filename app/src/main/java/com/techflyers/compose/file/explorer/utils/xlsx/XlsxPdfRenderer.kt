@@ -27,7 +27,7 @@ object XlsxPdfRenderer {
         }
         var pageNo = 1
         for (sheet in sheets) {
-            val layout = SheetLayout(sheet, extraRows = 0, extraCols = 0)
+            val layout = SheetLayout(sheet, extraRows = 0, extraCols = 0, painter = painter)
             val usedCols = (sheet.maxCol + 1).coerceIn(1, layout.nCols)
             val usedRows = (sheet.maxRow + 1).coerceIn(1, layout.nRows)
             // Pixels at 96 dpi → PDF points at 72.
