@@ -183,12 +183,6 @@ dependencies {
     implementation("org.apache.poi:poi-scratchpad:3.17")
 
     // Markdown Rendering
-    implementation(libs.markwon.core)
-    implementation(libs.markwon.tables)
-    implementation(libs.markwon.strikethrough)
-    implementation(libs.markwon.tasklist)
-    implementation(libs.markwon.image)
-    implementation(libs.markwon.html)
 
     // Networking (Convertio API)
     implementation(libs.okhttp)
@@ -202,6 +196,11 @@ dependencies {
     // Jetpack PDF viewer — native text selection + native Find-in-document
     implementation("androidx.pdf:pdf-viewer-fragment:1.0.0-alpha19")
     implementation("androidx.fragment:fragment-compose:1.8.5")
+
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.ext.gfm.tables)
+    implementation(libs.commonmark.ext.gfm.strikethrough)
+    implementation(libs.commonmark.ext.task.list.items)
 
     implementation(libs.sshj)
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")

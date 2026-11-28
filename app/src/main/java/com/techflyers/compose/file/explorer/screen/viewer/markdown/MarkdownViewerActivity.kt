@@ -6,7 +6,6 @@ import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import com.techflyers.compose.file.explorer.screen.main.tab.files.holder.LocalFileHolder
@@ -79,17 +78,12 @@ import com.techflyers.compose.file.explorer.common.ui.SafeSurface
 import com.techflyers.compose.file.explorer.screen.viewer.ViewerActivity
 import com.techflyers.compose.file.explorer.screen.viewer.ViewerInstance
 import com.techflyers.compose.file.explorer.theme.FileExplorerTheme
-import io.noties.markwon.Markwon
-import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
-import io.noties.markwon.ext.tables.TablePlugin
-import io.noties.markwon.ext.tasklist.TaskListPlugin
-import io.noties.markwon.html.HtmlPlugin
-import io.noties.markwon.image.ImagesPlugin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
 import org.commonmark.ext.gfm.tables.TablesExtension
+import org.commonmark.ext.task.list.items.TaskListItemsExtension
 import org.commonmark.parser.Parser
 import org.commonmark.renderer.html.HtmlRenderer
 import java.io.File
@@ -149,8 +143,7 @@ private fun MarkdownViewerScreen(
     var searchQuery by remember { mutableStateOf("") }
     var activeMatchIndex by remember { mutableStateOf(0) }
     var totalMatchesCount by remember { mutableStateOf(0) }
-    var textViewRef by remember { mutableStateOf<TextView?>(null) }
-    var printWebViewRef by remember { mutableStateOf<WebView?>(null) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
     val scope = rememberCoroutineScope()
 
     val filePath = remember {
@@ -191,69 +184,12 @@ private fun MarkdownViewerScreen(
     val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val linkColor = MaterialTheme.colorScheme.primary.toArgb()
 
-    val markwon = remember(context) {
-        Markwon.builder(context)
-            .usePlugin(StrikethroughPlugin.create())
-            .usePlugin(TablePlugin.create(context))
-            .usePlugin(TaskListPlugin.create(context))
-            .usePlugin(HtmlPlugin.create())
-            .usePlugin(ImagesPlugin.create())
-            .build()
-    }
-
-    val previewScrollState = rememberScrollState()
+    val surfaceColor = MaterialTheme.colorScheme.surface.toArgb()
     val sourceScrollState = rememberScrollState()
 
-    // Highlight Markdown preview TextView
-    LaunchedEffect(searchQuery, activeMatchIndex, textViewRef, sourceContent, showSource) {
-        val textView = textViewRef
-        if (textView != null && !showSource) {
-            val text = textView.text
-            if (text is android.text.Spannable) {
-                // Clear existing highlights
-                val spans = text.getSpans(0, text.length, android.text.style.BackgroundColorSpan::class.java)
-                for (span in spans) {
-                    text.removeSpan(span)
-                }
-
-                if (searchQuery.length >= 2) {
-                    val string = text.toString()
-                    var index = string.indexOf(searchQuery, ignoreCase = true)
-                    val matchOffsets = mutableListOf<Int>()
-
-                    while (index >= 0) {
-                        matchOffsets.add(index)
-                        index = string.indexOf(searchQuery, index + searchQuery.length, ignoreCase = true)
-                    }
-
-                    totalMatchesCount = matchOffsets.size
-
-                    matchOffsets.forEachIndexed { idx, start ->
-                        val end = start + searchQuery.length
-                        val color = if (idx == activeMatchIndex) 0xFFFF9800.toInt() else 0x66FFFF00
-                        text.setSpan(
-                            android.text.style.BackgroundColorSpan(color),
-                            start,
-                            end,
-                            android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                    }
-
-                    // Scroll to the active match
-                    if (activeMatchIndex in matchOffsets.indices) {
-                        val activeOffset = matchOffsets[activeMatchIndex]
-                        val layout = textView.layout
-                        if (layout != null) {
-                            val line = layout.getLineForOffset(activeOffset)
-                            val y = layout.getLineTop(line)
-                            previewScrollState.animateScrollTo(maxOf(0, y - 100))
-                        }
-                    }
-                } else {
-                    totalMatchesCount = 0
-                }
-            }
-        }
+    // Re-run the find when the rendered view comes back (e.g. after leaving source view or switching layout).
+    LaunchedEffect(showSource, isPrintLayout, webViewRef) {
+        if (!showSource && searchQuery.length >= 2) webViewRef?.findAllAsync(searchQuery)
     }
 
     val totalSourceMatches = remember(sourceContent, searchQuery) {
@@ -443,11 +379,11 @@ private fun MarkdownViewerScreen(
                         onValueChange = {
                             searchQuery = it
                             activeMatchIndex = 0
-                            if (isPrintLayout && !showSource) {
+                            if (!showSource) {
                                 if (it.length >= 2) {
-                                    printWebViewRef?.findAllAsync(it)
+                                    webViewRef?.findAllAsync(it)
                                 } else {
-                                    printWebViewRef?.clearMatches()
+                                    webViewRef?.clearMatches()
                                     totalMatchesCount = 0
                                 }
                             }
@@ -459,7 +395,7 @@ private fun MarkdownViewerScreen(
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = {
                                     searchQuery = ""
-                                    printWebViewRef?.clearMatches()
+                                    webViewRef?.clearMatches()
                                     totalMatchesCount = 0
                                 }) {
                                     Icon(Icons.Rounded.Close, contentDescription = "Clear")
@@ -476,8 +412,8 @@ private fun MarkdownViewerScreen(
                         )
                     }
                     IconButton(onClick = {
-                        if (isPrintLayout && !showSource) {
-                            printWebViewRef?.findNext(false)
+                        if (!showSource) {
+                            webViewRef?.findNext(false)
                         } else {
                             activeMatchIndex = if (activeMatchIndex <= 0) maxOf(0, totalMatchesCount - 1) else activeMatchIndex - 1
                         }
@@ -485,8 +421,8 @@ private fun MarkdownViewerScreen(
                         Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous")
                     }
                     IconButton(onClick = {
-                        if (isPrintLayout && !showSource) {
-                            printWebViewRef?.findNext(true)
+                        if (!showSource) {
+                            webViewRef?.findNext(true)
                         } else {
                             activeMatchIndex = (activeMatchIndex + 1) % maxOf(1, totalMatchesCount)
                         }
@@ -535,7 +471,7 @@ private fun MarkdownViewerScreen(
                     AndroidView(
                         factory = { ctx ->
                             WebView(ctx).apply {
-                                webViewClient = WebViewClient()
+                                webViewClient = ExternalLinkWebViewClient()
                                 setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
                                     activeMatchIndex = activeMatchOrdinal
                                     totalMatchesCount = numberOfMatches
@@ -551,7 +487,7 @@ private fun MarkdownViewerScreen(
                                     layoutAlgorithm = android.webkit.WebSettings.LayoutAlgorithm.NORMAL
                                 }
                                 setInitialScale(0)
-                                printWebViewRef = this
+                                webViewRef = this
                             }
                         },
                         update = { webView ->
@@ -563,24 +499,42 @@ private fun MarkdownViewerScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    // Markdown rendered preview (mobile style)
+                    // Markdown rendered preview (mobile style): commonmark-java HTML in a WebView, colored like the app theme
+                    val baseDir = remember(filePath) {
+                        try {
+                            val f = File(filePath)
+                            if (f.exists() && f.parentFile != null) "file://${f.parentFile!!.absolutePath}/" else null
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    val mobileHtml = remember(sourceContent, textColor, linkColor, surfaceColor) {
+                        generateMobileHtml(sourceContent, textColor, linkColor, surfaceColor)
+                    }
                     AndroidView(
                         factory = { ctx ->
-                            TextView(ctx).apply {
-                                textSize = 16f
-                                setTextColor(textColor)
-                                setLinkTextColor(linkColor)
-                                setPadding(48, 48, 48, 48)
-                                setTextIsSelectable(true)
-                                textViewRef = this
+                            WebView(ctx).apply {
+                                webViewClient = ExternalLinkWebViewClient()
+                                setBackgroundColor(surfaceColor)
+                                setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
+                                    activeMatchIndex = activeMatchOrdinal
+                                    totalMatchesCount = numberOfMatches
+                                }
+                                settings.apply {
+                                    javaScriptEnabled = false
+                                    allowFileAccess = true // relative images next to the .md file
+                                    textZoom = 100
+                                }
+                                webViewRef = this
                             }
                         },
-                        update = { textView ->
-                            markwon.setMarkdown(textView, sourceContent)
+                        update = { webView ->
+                            if (webView.tag != mobileHtml) {
+                                webView.tag = mobileHtml
+                                webView.loadDataWithBaseURL(baseDir, mobileHtml, "text/html", "UTF-8", null)
+                            }
                         },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(previewScrollState)
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
@@ -667,18 +621,7 @@ private fun generatePrintHtml(
     isScreenPreview: Boolean = false,
     isDarkBackdrop: Boolean = false
 ): String {
-    val bodyHtml = try {
-        val extensions = listOf(
-            TablesExtension.create(),
-            StrikethroughExtension.create()
-        )
-        val parser = Parser.builder().extensions(extensions).build()
-        val renderer = HtmlRenderer.builder().extensions(extensions).build()
-        val document = parser.parse(markdown)
-        renderer.render(document)
-    } catch (_: Exception) {
-        "<pre style=\"white-space: pre-wrap;\">${markdown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</pre>"
-    }
+    val bodyHtml = markdownToHtml(markdown)
 
     val escapedTitle = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     val backdropColor = if (isDarkBackdrop) "#141416" else "#E8ECEF"
@@ -887,4 +830,77 @@ private fun generatePrintHtml(
         </body>
         </html>
     """.trimIndent()
+}
+
+private val markdownExtensions = listOf(
+    TablesExtension.create(),
+    StrikethroughExtension.create(),
+    TaskListItemsExtension.create()
+)
+private val markdownParser = Parser.builder().extensions(markdownExtensions).build()
+// Raw HTML in the markdown is kept (like GitHub); JavaScript stays off in every WebView that shows it.
+private val markdownRenderer = HtmlRenderer.builder().extensions(markdownExtensions).build()
+
+private fun markdownToHtml(markdown: String): String = try {
+    markdownRenderer.render(markdownParser.parse(markdown))
+} catch (_: Exception) {
+    "<pre style=\"white-space: pre-wrap;\">${markdown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</pre>"
+}
+
+private fun cssColor(argb: Int) = "rgba(${(argb shr 16) and 0xFF}, ${(argb shr 8) and 0xFF}, ${argb and 0xFF}, ${((argb ushr 24) and 0xFF) / 255.0})"
+
+private fun generateMobileHtml(markdown: String, textArgb: Int, linkArgb: Int, backgroundArgb: Int): String {
+    val text = cssColor(textArgb)
+    // Borders, code and table backgrounds are the text color at low opacity, so they work in light and dark themes.
+    val tint = { alpha: Double -> "rgba(${(textArgb shr 16) and 0xFF}, ${(textArgb shr 8) and 0xFF}, ${textArgb and 0xFF}, $alpha)" }
+    return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+                html, body { margin: 0; background: ${cssColor(backgroundArgb)}; }
+                body {
+                    padding: 16px;
+                    color: $text;
+                    font-family: Roboto, sans-serif;
+                    font-size: 16px;
+                    line-height: 1.6;
+                    word-wrap: break-word;
+                }
+                a { color: ${cssColor(linkArgb)}; }
+                h1, h2 { border-bottom: 1px solid ${tint(0.15)}; padding-bottom: .3em; }
+                img { max-width: 100%; height: auto; }
+                code { background: ${tint(0.08)}; padding: 2px 5px; border-radius: 4px; font-family: monospace; font-size: 90%; }
+                pre { background: ${tint(0.06)}; padding: 12px; border-radius: 6px; overflow-x: auto; }
+                pre code { background: transparent; padding: 0; }
+                blockquote { margin: 12px 0; padding: 4px 12px; border-left: 4px solid ${tint(0.3)}; color: ${tint(0.75)}; }
+                table { border-collapse: collapse; display: block; overflow-x: auto; }
+                th, td { border: 1px solid ${tint(0.2)}; padding: 6px 10px; }
+                th { background: ${tint(0.06)}; }
+                hr { border: 0; border-top: 1px solid ${tint(0.2)}; }
+                li.task-list-item { list-style: none; }
+                li.task-list-item input { margin: 0 6px 0 -20px; }
+            </style>
+        </head>
+        <body>
+        ${markdownToHtml(markdown)}
+        </body>
+        </html>
+    """.trimIndent()
+}
+
+/** Keeps the document in place and opens web/mail links in the user's browser or mail app. */
+private class ExternalLinkWebViewClient : WebViewClient() {
+    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+        val uri = request.url
+        if (uri.scheme == "file") return false // let in-page anchors and local links resolve
+        return try {
+            view.context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: Exception) {
+            true
+        }
+    }
 }
