@@ -835,7 +835,11 @@ private fun generatePrintHtml(
 private val markdownExtensions = listOf(
     TablesExtension.create(),
     StrikethroughExtension.create(),
-    TaskListItemsExtension.create()
+    TaskListItemsExtension.create(),
+    org.commonmark.ext.autolink.AutolinkExtension.create(), // bare https:// and www. links
+    org.commonmark.ext.footnotes.FootnotesExtension.create(),
+    org.commonmark.ext.heading.anchor.HeadingAnchorExtension.create(), // ids so [x](#heading) links jump
+    org.commonmark.ext.front.matter.YamlFrontMatterExtension.create() // hides the --- metadata --- block
 )
 private val markdownParser = Parser.builder().extensions(markdownExtensions).build()
 // Raw HTML in the markdown is kept (like GitHub); JavaScript stays off in every WebView that shows it.
@@ -880,8 +884,9 @@ private fun generateMobileHtml(markdown: String, textArgb: Int, linkArgb: Int, b
                 th, td { border: 1px solid ${tint(0.2)}; padding: 6px 10px; }
                 th { background: ${tint(0.06)}; }
                 hr { border: 0; border-top: 1px solid ${tint(0.2)}; }
-                li.task-list-item { list-style: none; }
-                li.task-list-item input { margin: 0 6px 0 -20px; }
+                li:has(> input[type=checkbox]) { list-style: none; }
+                li > input[type=checkbox] { margin: 0 6px 0 -20px; }
+                .footnotes { font-size: 90%; border-top: 1px solid ${tint(0.2)}; margin-top: 24px; }
             </style>
         </head>
         <body>
