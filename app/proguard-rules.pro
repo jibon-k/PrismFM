@@ -26,9 +26,8 @@
 -dontwarn org.apache.commons.compress.**
 -dontwarn com.github.luben.zstd.**
 
-# Apache POI & AWT
+# AWT classes referenced by desktop-oriented libraries
 -dontwarn java.awt.**
--dontwarn org.apache.poi.**
 
 # DocxWebRenderer print callbacks and JS interface
 -keep class android.print.OpenLayoutResultCallback { *; }

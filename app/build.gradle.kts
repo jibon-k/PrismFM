@@ -179,8 +179,6 @@ dependencies {
     implementation(libs.rtfparserkit)
 
     // Apache POI for legacy .doc / .xls / .ppt fallback conversion
-    implementation("org.apache.poi:poi:3.17")
-    implementation("org.apache.poi:poi-scratchpad:3.17")
 
     // Markdown Rendering
 

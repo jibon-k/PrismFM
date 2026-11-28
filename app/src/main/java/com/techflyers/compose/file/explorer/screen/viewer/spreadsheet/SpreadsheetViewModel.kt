@@ -90,7 +90,7 @@ class SpreadsheetViewModel : ViewModel() {
             }
             val visible = wb?.sheets?.any { !it.hidden } == true
             _state.value = if (wb == null || !visible) {
-                UiState(fileName = name, fileUri = localUri, sourceUri = uri, sourceFilePath = resolvedPath, isLoading = false, error = "Couldn't read this spreadsheet.")
+                UiState(fileName = name, fileUri = localUri, sourceUri = uri, sourceFilePath = resolvedPath, isLoading = false, error = if (name.lowercase().endsWith(".xls")) "Old .xls spreadsheets need the LibreOffice engine (Settings). Or use Open with to view it in another app." else "Couldn't read this spreadsheet.")
             } else {
                 UiState(fileName = name, fileUri = localUri, sourceUri = uri, sourceFilePath = resolvedPath, workbook = wb, isLoading = false)
             }

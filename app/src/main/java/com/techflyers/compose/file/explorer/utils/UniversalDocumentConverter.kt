@@ -16,9 +16,6 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import android.util.Xml
-import org.apache.poi.hssf.usermodel.HSSFWorkbook
-import org.apache.poi.hwpf.extractor.WordExtractor
-import org.apache.poi.hslf.usermodel.HSLFSlideShow
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedReader
 import java.io.File
@@ -55,9 +52,7 @@ object UniversalDocumentConverter {
             name.endsWith(".xlsx") -> convertZipXmlToPdf(context, sourceUri, DocFlavor.XLSX)
             name.endsWith(".pptx") -> convertPptxToPdf(context, sourceUri)
             name.endsWith(".odt")  -> convertZipXmlToPdf(context, sourceUri, DocFlavor.ODT)
-            name.endsWith(".doc")  -> convertLegacyWordToPdf(context, sourceUri)
-            name.endsWith(".xls")  -> convertLegacyXlsToPdf(context, sourceUri)
-            name.endsWith(".ppt")  -> convertLegacyPptToPdf(context, sourceUri)
+            name.endsWithAny(".doc", ".xls", ".ppt") -> legacyFormatNotice(context, name)
             mimeType.startsWith("text/") || name.endsWithAny(".txt", ".csv", ".log", ".rtf", ".md") ->
                 convertTextToPdf(context, sourceUri)
             else -> convertTextToPdf(context, sourceUri)
@@ -499,59 +494,21 @@ object UniversalDocumentConverter {
         return result
     }
 
-    // ── Legacy POI formats ─────────────────────────────────────────────────────
+    // ── Legacy binary formats (.doc / .xls / .ppt) ────────────────────────────
+    // Only the LibreOffice engine (tried first in convertToPdf) can render these. Without it we show a
+    // one-page notice instead of a lossy or blank result.
 
-    private fun convertLegacyWordToPdf(context: Context, uri: Uri): Uri {
-        val paras = context.contentResolver.openInputStream(uri)?.use { stream ->
-            runCatching { WordExtractor(stream).use { it.paragraphText.toList() } }.getOrDefault(emptyList())
-        } ?: emptyList()
-        val paint = bodyPaint()
-        val blocks = paras.filter { it.isNotBlank() }.map { DocBlock.Para(SpannableStringBuilder(it.trim())) }
-        return writePdf(context, renderBlocks(blocks, paint), "Doc")
-    }
-
-    private fun convertLegacyXlsToPdf(context: Context, uri: Uri): Uri {
-        val blocks = context.contentResolver.openInputStream(uri)?.use { stream ->
-            runCatching {
-                HSSFWorkbook(stream).use { wb ->
-                    // Every sheet, and address cells by COLUMN INDEX (getCell) so blank cells keep
-                    // the columns aligned instead of collapsing (row.map skips missing cells).
-                    (0 until wb.numberOfSheets).flatMap { si ->
-                        val sheet = wb.getSheetAt(si)
-                        val rows = sheet.mapNotNull { row ->
-                            val lastCol = row.lastCellNum.toInt()
-                            if (lastCol <= 0) null
-                            else (0 until lastCol).map { c -> row.getCell(c)?.toString()?.trim() ?: "" }
-                        }
-                        if (rows.isEmpty()) emptyList()
-                        else {
-                            val header = SpannableStringBuilder(wb.getSheetName(si) ?: "Sheet ${si + 1}")
-                            header.setSpan(StyleSpan(Typeface.BOLD), 0, header.length, 0)
-                            listOf(DocBlock.Para(header, headingLevel = 1, spaceAfter = 6f), DocBlock.Table(rows))
-                        }
-                    }
-                }
-            }.getOrDefault(emptyList())
-        } ?: emptyList()
-        val paint = bodyPaint()
-        return writePdf(context, renderBlocks(blocks.ifEmpty { listOf(DocBlock.Para(SpannableStringBuilder("(empty)"))) }, paint), "Xls")
-    }
-
-    private fun convertLegacyPptToPdf(context: Context, uri: Uri): Uri {
-        val texts = context.contentResolver.openInputStream(uri)?.use { stream ->
-            runCatching {
-                HSLFSlideShow(stream).use { ss ->
-                    ss.slides.flatMap { slide ->
-                        slide.shapes.mapNotNull { shape ->
-                            (shape as? org.apache.poi.sl.usermodel.TextShape<*, *>)?.text?.trim()
-                        }.filter { it.isNotBlank() }
-                    }
-                }
-            }.getOrDefault(emptyList())
-        } ?: emptyList()
-        val paint = bodyPaint()
-        val blocks = texts.map { DocBlock.Para(SpannableStringBuilder(it)) }
-        return writePdf(context, renderBlocks(blocks.ifEmpty { listOf(DocBlock.Para(SpannableStringBuilder("(empty)"))) }, paint), "Ppt")
+    private fun legacyFormatNotice(context: Context, name: String): Uri {
+        val title = SpannableStringBuilder("This file uses an old Office format")
+        title.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, 0)
+        val ext = name.substringAfterLast('.', "").uppercase()
+        val blocks = listOf(
+            DocBlock.Para(title, headingLevel = 1, spaceAfter = 10f),
+            DocBlock.Para(SpannableStringBuilder("$ext files (from Office 97–2003) can be shown with the LibreOffice engine.")),
+            DocBlock.Para(SpannableStringBuilder("To view it: install the LibreOffice engine in Settings (about 45 MB), then open the file again.")),
+            DocBlock.Para(SpannableStringBuilder("Or use \"Open with\" to view it in another app."))
+        )
+        return writePdf(context, renderBlocks(blocks, bodyPaint()), "Legacy")
     }
 
     // ── Rendering engine ───────────────────────────────────────────────────────
