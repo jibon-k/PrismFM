@@ -477,7 +477,7 @@ private fun MarkdownViewerScreen(
                                     totalMatchesCount = numberOfMatches
                                 }
                                 settings.apply {
-                                    javaScriptEnabled = false
+                                    javaScriptEnabled = true // only bundled scripts can run: see MARKDOWN_CSP
                                     allowFileAccess = true
                                     useWideViewPort = true
                                     loadWithOverviewMode = true
@@ -521,7 +521,7 @@ private fun MarkdownViewerScreen(
                                     totalMatchesCount = numberOfMatches
                                 }
                                 settings.apply {
-                                    javaScriptEnabled = false
+                                    javaScriptEnabled = true // only bundled scripts can run: see MARKDOWN_CSP
                                     allowFileAccess = true // relative images next to the .md file
                                     textZoom = 100
                                 }
@@ -570,7 +570,7 @@ private fun printMarkdownDocument(context: Context, fileName: String, content: S
         val jobName = "Prism_${fileName.substringBeforeLast('.')}"
         val webView = WebView(context).apply {
             settings.apply {
-                javaScriptEnabled = false
+                javaScriptEnabled = true // only bundled scripts can run: see MARKDOWN_CSP
                 allowFileAccess = true
                 useWideViewPort = true
                 loadWithOverviewMode = true
@@ -593,7 +593,7 @@ private fun printMarkdownDocument(context: Context, fileName: String, content: S
             null
         }
 
-        webView.webViewClient = object : WebViewClient() {
+        webView.webViewClient = object : ExternalLinkWebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 webView.measure(
                     android.view.View.MeasureSpec.makeMeasureSpec(794, android.view.View.MeasureSpec.EXACTLY),
@@ -685,6 +685,7 @@ private fun generatePrintHtml(
         <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=840">
+            ${markdownHeadExtras(isDark = false)}
             <title>$escapedTitle</title>
             <style>
                 @page {
@@ -827,6 +828,7 @@ private fun generatePrintHtml(
                     <span>Document View</span>
                 </div>
             </div>
+            $MARKDOWN_SCRIPTS
         </body>
         </html>
     """.trimIndent()
@@ -845,10 +847,87 @@ private val markdownParser = Parser.builder().extensions(markdownExtensions).bui
 // Raw HTML in the markdown is kept (like GitHub); JavaScript stays off in every WebView that shows it.
 private val markdownRenderer = HtmlRenderer.builder().extensions(markdownExtensions).build()
 
-private fun markdownToHtml(markdown: String): String = try {
-    markdownRenderer.render(markdownParser.parse(markdown))
+internal fun markdownToHtml(markdown: String): String = try {
+    val (protectedMarkdown, maths) = protectMath(markdown)
+    restoreMath(markdownRenderer.render(markdownParser.parse(protectedMarkdown)), maths)
 } catch (_: Exception) {
-    "<pre style=\"white-space: pre-wrap;\">${markdown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</pre>"
+    "<pre style=\"white-space: pre-wrap;\">${escapeHtml(markdown)}</pre>"
+}
+
+private fun escapeHtml(text: String) =
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+private class MathSpan(val tex: String, val display: Boolean)
+
+// Fenced code blocks and inline code spans are left alone, so "$" inside code stays literal.
+// indented (4-space) code blocks are not skipped; math-looking text there would render. Rare in practice.
+private val codeRegex = Regex("(?ms)^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\\1[`~]*[ \t]*$|`[^`\n]+`")
+private val displayMathRegex = Regex("\\$\\$([\\s\\S]+?)\\$\\$")
+// Pandoc's rule: no space just inside the dollars and no digit right after the closing one, so "$5 and $10" stays text.
+private val inlineMathRegex = Regex("(?<![\\\\$\\w])\\$(?=\\S)([^$\\n]+?)(?<=\\S)\\$(?![\\w$])")
+private fun mathToken(i: Int) = "MDMATHX${i}X"
+private val mathTokenRegex = Regex("MDMATHX(\\d+)X")
+private val mathTokenInAttrRegex = Regex("(=\"[^\"<>]*?)MDMATHX(\\d+)X")
+
+/** Swaps TeX for plain tokens before markdown parsing, so "_" and "\\" inside math aren't turned into emphasis or escapes. */
+private fun protectMath(markdown: String): Pair<String, List<MathSpan>> {
+    val maths = mutableListOf<MathSpan>()
+    fun replaceIn(text: String): String {
+        val withDisplay = displayMathRegex.replace(text) { m ->
+            maths += MathSpan(m.groupValues[1].trim(), true); mathToken(maths.lastIndex)
+        }
+        return inlineMathRegex.replace(withDisplay) { m ->
+            maths += MathSpan(m.groupValues[1], false); mathToken(maths.lastIndex)
+        }
+    }
+    val out = StringBuilder()
+    var last = 0
+    for (code in codeRegex.findAll(markdown)) {
+        out.append(replaceIn(markdown.substring(last, code.range.first))).append(code.value)
+        last = code.range.last + 1
+    }
+    out.append(replaceIn(markdown.substring(last)))
+    return out.toString() to maths
+}
+
+private fun restoreMath(html: String, maths: List<MathSpan>): String {
+    if (maths.isEmpty()) return html
+    fun span(i: Int) = maths.getOrNull(i)
+    // Inside attributes (e.g. image alt text) put the plain TeX back, not markup.
+    var result = html
+    while (true) {
+        val m = mathTokenInAttrRegex.find(result) ?: break
+        val tex = span(m.groupValues[2].toInt())?.tex ?: ""
+        result = result.replaceRange(m.range, m.groupValues[1] + escapeHtml(tex))
+    }
+    return mathTokenRegex.replace(result) { m ->
+        val math = span(m.groupValues[1].toInt()) ?: return@replace m.value
+        val cls = if (math.display) "math-display" else "math-inline"
+        "<span class=\"$cls\">${escapeHtml(math.tex)}</span>"
+    }
+}
+
+private const val ASSET_HOST = "appassets.androidplatform.net"
+private const val ASSET_BASE = "https://$ASSET_HOST/markdown/"
+
+// Scripts may only come from the bundled markdown assets: <script> tags, inline handlers and javascript: links
+// written in a markdown file are blocked, even though JavaScript is on for KaTeX and highlight.js.
+private const val MARKDOWN_CSP =
+    "script-src $ASSET_BASE; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+
+private const val MARKDOWN_SCRIPTS =
+    "<script src=\"${ASSET_BASE}katex/katex.min.js\"></script>" +
+        "<script src=\"${ASSET_BASE}highlight/highlight.min.js\"></script>" +
+        "<script src=\"${ASSET_BASE}render.js\"></script>"
+
+private fun markdownHeadExtras(isDark: Boolean): String =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"$MARKDOWN_CSP\">" +
+        "<link rel=\"stylesheet\" href=\"${ASSET_BASE}katex/katex.min.css\">" +
+        "<link rel=\"stylesheet\" href=\"${ASSET_BASE}highlight/${if (isDark) "github-dark" else "github"}.min.css\">"
+
+private fun isDarkColor(argb: Int): Boolean {
+    val r = (argb shr 16) and 0xFF; val g = (argb shr 8) and 0xFF; val b = argb and 0xFF
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 128
 }
 
 private fun cssColor(argb: Int) = "rgba(${(argb shr 16) and 0xFF}, ${(argb shr 8) and 0xFF}, ${argb and 0xFF}, ${((argb ushr 24) and 0xFF) / 255.0})"
@@ -863,6 +942,7 @@ private fun generateMobileHtml(markdown: String, textArgb: Int, linkArgb: Int, b
         <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
+            ${markdownHeadExtras(isDark = isDarkColor(backgroundArgb))}
             <style>
                 html, body { margin: 0; background: ${cssColor(backgroundArgb)}; }
                 body {
@@ -878,7 +958,8 @@ private fun generateMobileHtml(markdown: String, textArgb: Int, linkArgb: Int, b
                 img { max-width: 100%; height: auto; }
                 code { background: ${tint(0.08)}; padding: 2px 5px; border-radius: 4px; font-family: monospace; font-size: 90%; }
                 pre { background: ${tint(0.06)}; padding: 12px; border-radius: 6px; overflow-x: auto; }
-                pre code { background: transparent; padding: 0; }
+                pre code, pre code.hljs { background: transparent; padding: 0; }
+                .math-display { display: block; overflow-x: auto; overflow-y: hidden; }
                 blockquote { margin: 12px 0; padding: 4px 12px; border-left: 4px solid ${tint(0.3)}; color: ${tint(0.75)}; }
                 table { border-collapse: collapse; display: block; overflow-x: auto; }
                 th, td { border: 1px solid ${tint(0.2)}; padding: 6px 10px; }
@@ -891,13 +972,34 @@ private fun generateMobileHtml(markdown: String, textArgb: Int, linkArgb: Int, b
         </head>
         <body>
         ${markdownToHtml(markdown)}
+        $MARKDOWN_SCRIPTS
         </body>
         </html>
     """.trimIndent()
 }
 
 /** Keeps the document in place and opens web/mail links in the user's browser or mail app. */
-private class ExternalLinkWebViewClient : WebViewClient() {
+private open class ExternalLinkWebViewClient : WebViewClient() {
+    /** Serves app/src/main/assets/markdown/ at https://appassets.androidplatform.net/markdown/ (no extra library needed). */
+    override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+        val url = request.url
+        val path = url.path ?: return null
+        if (url.host != ASSET_HOST || !path.startsWith("/markdown/") || ".." in path) return null
+        val mime = when (path.substringAfterLast('.')) {
+            "js" -> "text/javascript"
+            "css" -> "text/css"
+            "woff2" -> "font/woff2"
+            else -> return null
+        }
+        return try {
+            val stream = view.context.assets.open(path.removePrefix("/"))
+            // The page's origin is file:// (or null), so fonts need CORS to load from this host.
+            android.webkit.WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("Access-Control-Allow-Origin" to "*"), stream)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
         val uri = request.url
         if (uri.scheme == "file") return false // let in-page anchors and local links resolve
