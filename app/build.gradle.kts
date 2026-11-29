@@ -162,7 +162,6 @@ dependencies {
     implementation(libs.okio)
 
     // Third-Party UI/Compose Utilities
-    implementation(libs.accompanist.systemuicontroller)
     implementation(libs.cascade.compose)
     implementation(libs.compose.swipebox)
     implementation(libs.grid)

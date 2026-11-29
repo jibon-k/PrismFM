@@ -148,12 +148,11 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import com.techflyers.compose.file.explorer.common.ui.DialogStatusBar
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -1209,11 +1208,7 @@ fun ReorderPinnedFilesDialog(
     ) {
         val color = MaterialTheme.colorScheme.surfaceContainerHigh
         val useDarkIcons = !isSystemInDarkTheme()
-        val systemUiController = rememberSystemUiController()
-        DisposableEffect(systemUiController, useDarkIcons) {
-            systemUiController.setStatusBarColor(color = color, darkIcons = useDarkIcons)
-            onDispose {}
-        }
+        DialogStatusBar(color = color, darkIcons = useDarkIcons)
 
         Scaffold(
             topBar = {
@@ -1356,11 +1351,7 @@ fun CustomizeCategoriesDialog(
     ) {
         val color = MaterialTheme.colorScheme.surfaceContainerHigh
         val useDarkIcons = !isSystemInDarkTheme()
-        val systemUiController = rememberSystemUiController()
-        DisposableEffect(systemUiController, useDarkIcons) {
-            systemUiController.setStatusBarColor(color = color, darkIcons = useDarkIcons)
-            onDispose {}
-        }
+        DialogStatusBar(color = color, darkIcons = useDarkIcons)
 
         Scaffold(
             topBar = {

@@ -71,7 +71,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -96,7 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import com.techflyers.compose.file.explorer.common.ui.DialogStatusBar
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.R
 import com.techflyers.compose.file.explorer.common.block
@@ -168,11 +167,7 @@ fun SearchDialog(
         ) {
             // Status bar color fix
             val color = MaterialTheme.colorScheme.surfaceContainerHigh
-            val systemUiController = rememberSystemUiController()
-            DisposableEffect(systemUiController, useDarkIcons) {
-                systemUiController.setStatusBarColor(color = color, darkIcons = useDarkIcons)
-                onDispose {}
-            }
+            DialogStatusBar(color = color, darkIcons = useDarkIcons)
 
             Column(
                 modifier = Modifier
