@@ -901,7 +901,8 @@ class LocalFileHolder(
         if (!skipMagikaOverride && magika != null && magika.probability >= 0.55f) {
             val detectedExt = magika.suggestedExtension.lowercase()
             val extensionMissingOrWrong = extension.isEmpty() ||
-                (detectedExt.isNotEmpty() && !extensionsEquivalent(extension, detectedExt))
+                (detectedExt.isNotEmpty() && extension !in magika.extensions &&
+                    !extensionsEquivalent(extension, detectedExt))
             if (extensionMissingOrWrong && openByDetectedType(magika, context)) {
                 return true
             }
@@ -1027,7 +1028,7 @@ class LocalFileHolder(
                 openFileWithPackage(context, context.packageName, MarkdownViewerActivity::class.java.name)
                 return true
             }
-            label == "latex" || mime.contains("tex") -> {
+            label == "latex" || mime in FileMimeType.latexMimeTypes -> {
                 openFileWithPackage(context, context.packageName, LatexViewerActivity::class.java.name)
                 return true
             }

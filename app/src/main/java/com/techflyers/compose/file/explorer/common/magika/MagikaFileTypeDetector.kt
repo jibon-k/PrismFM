@@ -9,7 +9,10 @@ import com.techflyers.compose.file.explorer.common.DetectedMimeType
 import com.techflyers.compose.file.explorer.common.MimeTypeDetector
 import com.techflyers.compose.file.explorer.common.appJson
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import android.util.LruCache
@@ -35,6 +38,7 @@ object MagikaFileTypeDetector {
     private var env: OrtEnvironment? = null
     private var labels: List<String> = emptyList()
     private var overwriteMap: Map<String, String> = emptyMap()
+    private var contentTypes: Map<String, MagikaLabelMapping> = emptyMap()
     private var begSize = 1024
     private var midSize = 0
     private var endSize = 1024
@@ -47,7 +51,9 @@ object MagikaFileTypeDetector {
         val probability: Float,
         val mimeType: String,
         val isText: Boolean,
-        val suggestedExtension: String
+        val suggestedExtension: String,
+        /** Every extension Magika's KB lists for [label]; empty for the MIME fallback. */
+        val extensions: List<String> = emptyList()
     ) {
         fun toDetectedMimeType() = DetectedMimeType(mimeType, isText, probability)
     }
@@ -123,7 +129,8 @@ object MagikaFileTypeDetector {
                         probability = bestScore,
                         mimeType = mapping.mimeType,
                         isText = mapping.isText,
-                        suggestedExtension = mapping.extension
+                        suggestedExtension = mapping.extensions.firstOrNull().orEmpty(),
+                        extensions = mapping.extensions
                     )
                 }
             }
@@ -150,6 +157,9 @@ object MagikaFileTypeDetector {
                 overwriteMap = root["overwrite_map"]?.let {
                     appJson.decodeFromJsonElement<Map<String, String>>(it)
                 } ?: emptyMap()
+                contentTypes = parseMagikaContentTypes(
+                    assets.open("magika/content_types_kb.min.json").bufferedReader().use { it.readText() }
+                )
 
                 val modelBytes = assets.open("magika/model.onnx").use { it.readBytes() }
                 env = OrtEnvironment.getEnvironment()
@@ -195,117 +205,10 @@ object MagikaFileTypeDetector {
         return arrayOf(inputArray)
     }
 
-    private data class LabelMapping(
-        val mimeType: String,
-        val isText: Boolean,
-        val extension: String
-    )
+    private val UNKNOWN_MAPPING = MagikaLabelMapping("application/octet-stream", false, emptyList())
 
-    private fun mapLabel(label: String): LabelMapping {
-        return when (label) {
-            "png" -> LabelMapping("image/png", false, "png")
-            "jpeg" -> LabelMapping("image/jpeg", false, "jpg")
-            "gif" -> LabelMapping("image/gif", false, "gif")
-            "webp" -> LabelMapping("image/webp", false, "webp")
-            "bmp" -> LabelMapping("image/bmp", false, "bmp")
-            "tiff" -> LabelMapping("image/tiff", false, "tiff")
-            "ico" -> LabelMapping("image/x-icon", false, "ico")
-            "svg" -> LabelMapping("image/svg+xml", true, "svg")
-            "psd" -> LabelMapping("image/vnd.adobe.photoshop", false, "psd")
-            "mp4", "3gp", "m4v" -> LabelMapping("video/mp4", false, label)
-            "qt", "mov" -> LabelMapping("video/quicktime", false, "mov")
-            "mkv" -> LabelMapping("video/x-matroska", false, "mkv")
-            "webm" -> LabelMapping("video/webm", false, "webm")
-            "flv" -> LabelMapping("video/x-flv", false, "flv")
-            "avi" -> LabelMapping("video/x-msvideo", false, "avi")
-            "wmv", "asf" -> LabelMapping("video/x-ms-wmv", false, label)
-            "mpeg", "mpg", "vob" -> LabelMapping("video/mpeg", false, label)
-            "ts", "m2ts", "mts" -> LabelMapping("video/mp2t", false, label)
-            "ogv" -> LabelMapping("video/ogg", false, "ogv")
-            "mp3" -> LabelMapping("audio/mpeg", false, "mp3")
-            "m4a", "m4b" -> LabelMapping("audio/mp4", false, label)
-            "aac" -> LabelMapping("audio/aac", false, "aac")
-            "wav" -> LabelMapping("audio/wav", false, "wav")
-            "ogg", "oga", "spx" -> LabelMapping("audio/ogg", false, label)
-            "opus" -> LabelMapping("audio/opus", false, "opus")
-            "flac" -> LabelMapping("audio/flac", false, "flac")
-            "wma" -> LabelMapping("audio/x-ms-wma", false, "wma")
-            "aiff", "aif" -> LabelMapping("audio/aiff", false, "aiff")
-            "amr" -> LabelMapping("audio/amr", false, "amr")
-            "ac3" -> LabelMapping("audio/ac3", false, "ac3")
-            "midi" -> LabelMapping("audio/midi", false, "midi")
-            "pdf" -> LabelMapping("application/pdf", false, "pdf")
-            "zip", "jar", "apk", "nupkg", "xpi", "crx" ->
-                LabelMapping("application/zip", false, label)
-            "gzip" -> LabelMapping("application/gzip", false, "gz")
-            "bzip" -> LabelMapping("application/x-bzip2", false, "bz2")
-            "zstd", "zstandard" -> LabelMapping("application/zstd", false, "zst")
-            "lz4" -> LabelMapping("application/x-lz4", false, "lz4")
-            "sevenzip" -> LabelMapping("application/x-7z-compressed", false, "7z")
-            "rar" -> LabelMapping("application/x-rar-compressed", false, "rar")
-            "tar" -> LabelMapping("application/x-tar", false, "tar")
-            "xz" -> LabelMapping("application/x-xz", false, "xz")
-            "iso" -> LabelMapping("application/x-iso9660-image", false, "iso")
-            "dmg" -> LabelMapping("application/x-apple-diskimage", false, "dmg")
-            "cab" -> LabelMapping("application/vnd.ms-cab-compressed", false, "cab")
-            "html" -> LabelMapping("text/html", true, "html")
-            "xml" -> LabelMapping("text/xml", true, "xml")
-            "json", "jsonl", "ipynb" -> LabelMapping("application/json", true, "json")
-            "javascript" -> LabelMapping("application/javascript", true, "js")
-            "typescript" -> LabelMapping("application/typescript", true, "ts")
-            "css", "scss" -> LabelMapping("text/css", true, label)
-            "python" -> LabelMapping("text/x-python", true, "py")
-            "java" -> LabelMapping("text/x-java-source", true, "java")
-            "kotlin" -> LabelMapping("text/x-kotlin", true, "kt")
-            "c" -> LabelMapping("text/x-csrc", true, "c")
-            "cpp" -> LabelMapping("text/x-c++src", true, "cpp")
-            "go" -> LabelMapping("text/x-go", true, "go")
-            "rust" -> LabelMapping("text/x-rust", true, "rs")
-            "ruby" -> LabelMapping("text/x-ruby", true, "rb")
-            "php" -> LabelMapping("text/x-php", true, "php")
-            "perl" -> LabelMapping("text/x-perl", true, "pl")
-            "shell" -> LabelMapping("application/x-sh", true, "sh")
-            "markdown" -> LabelMapping("text/markdown", true, "md")
-            "yaml" -> LabelMapping("application/x-yaml", true, "yml")
-            "sql" -> LabelMapping("application/sql", true, "sql")
-            "latex" -> LabelMapping("application/x-tex", true, "tex")
-            "csv" -> LabelMapping("text/csv", true, "csv")
-            "tsv" -> LabelMapping("text/tab-separated-values", true, "tsv")
-            "ini", "toml" -> LabelMapping("text/plain", true, label)
-            "txt", "rst", "diff" -> LabelMapping("text/plain", true, "txt")
-            "rtf" -> LabelMapping("application/rtf", true, "rtf")
-            "doc" -> LabelMapping("application/msword", false, "doc")
-            "docx" -> LabelMapping("application/vnd.openxmlformats-officedocument.wordprocessingml.document", false, "docx")
-            "xls" -> LabelMapping("application/vnd.ms-excel", false, "xls")
-            "xlsx" -> LabelMapping("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false, "xlsx")
-            "ppt" -> LabelMapping("application/vnd.ms-powerpoint", false, "ppt")
-            "pptx" -> LabelMapping("application/vnd.openxmlformats-officedocument.presentationml.presentation", false, "pptx")
-            "odt" -> LabelMapping("application/vnd.oasis.opendocument.text", false, "odt")
-            "ods" -> LabelMapping("application/vnd.oasis.opendocument.spreadsheet", false, "ods")
-            "odp" -> LabelMapping("application/vnd.oasis.opendocument.presentation", false, "odp")
-            "elf" -> LabelMapping("application/x-elf", false, "")
-            "dex" -> LabelMapping("application/x-dex", false, "dex")
-            "ttf" -> LabelMapping("font/ttf", false, "ttf")
-            "otf" -> LabelMapping("font/otf", false, "otf")
-            "unknown", "empty" -> LabelMapping("application/octet-stream", false, "")
-            else -> {
-                val isText = TEXT_LABELS.contains(label)
-                LabelMapping(
-                    mimeType = if (isText) "text/plain" else "application/octet-stream",
-                    isText = isText,
-                    extension = if (isText) label else ""
-                )
-            }
-        }
-    }
-
-    private val TEXT_LABELS = setOf(
-        "python", "java", "kotlin", "javascript", "typescript", "c", "cpp", "go", "rust",
-        "ruby", "php", "perl", "shell", "html", "xml", "json", "css", "scss", "markdown",
-        "yaml", "sql", "latex", "txt", "ini", "toml", "csv", "tsv", "swift", "scala",
-        "lua", "r", "dart", "vue", "asm", "haskell", "lisp", "lua", "makefile", "cmake",
-        "dockerfile", "powershell", "batch", "awk", "proto", "gradle", "groovy"
-    )
+    // Labels without a MIME type in the KB (e.g. "sum", "solidity") fall back on is_text.
+    private fun mapLabel(label: String): MagikaLabelMapping = contentTypes[label] ?: UNKNOWN_MAPPING
 
     private fun extensionForMime(mime: String): String = when {
         mime == "text/html" -> "html"
@@ -318,3 +221,22 @@ object MagikaFileTypeDetector {
         else -> ""
     }
 }
+
+internal data class MagikaLabelMapping(
+    val mimeType: String,
+    val isText: Boolean,
+    val extensions: List<String>
+)
+
+/** Parses Magika's content_types_kb.min.json: label -> { mime_type, is_text, extensions, ... }. */
+internal fun parseMagikaContentTypes(text: String): Map<String, MagikaLabelMapping> =
+    appJson.parseToJsonElement(text).jsonObject.mapValues { (_, value) ->
+        val entry = value.jsonObject
+        val isText = entry["is_text"]?.jsonPrimitive?.booleanOrNull ?: false
+        MagikaLabelMapping(
+            mimeType = entry["mime_type"]?.jsonPrimitive?.contentOrNull
+                ?: if (isText) "text/plain" else "application/octet-stream",
+            isText = isText,
+            extensions = entry["extensions"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        )
+    }

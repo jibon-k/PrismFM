@@ -408,7 +408,7 @@ class OpenWithDispatchActivity : BaseActivity() {
                         startViewer(MarkdownViewerActivity::class.java, uri, detectedMime, ensuredFile)
                         return
                     }
-                    label in setOf("latex") || detectedMime.contains("tex") -> {
+                    label in setOf("latex") || detectedMime in FileMimeType.latexMimeTypes -> {
                         startViewer(LatexViewerActivity::class.java, uri, detectedMime, ensuredFile)
                         return
                     }

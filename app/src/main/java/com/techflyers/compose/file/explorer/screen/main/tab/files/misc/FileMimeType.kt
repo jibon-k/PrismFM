@@ -16,6 +16,7 @@ object FileMimeType {
 
     @JvmField
     val latexFileType = setOf("tex", "latex")
+    val latexMimeTypes = setOf("application/x-tex", "text/x-tex", "application/x-latex")
 
     @JvmField
     val officeFileType = setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx")
