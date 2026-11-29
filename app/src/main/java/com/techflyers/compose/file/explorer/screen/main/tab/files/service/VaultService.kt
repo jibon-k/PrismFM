@@ -100,6 +100,9 @@ object VaultService {
             val json = file.readText(Charsets.UTF_8)
             appJson.decodeFromString<List<VaultFileRecord>>(json)
         } catch (e: Exception) {
+            // Keep the unreadable list: the next save would otherwise overwrite it.
+            val backup = File(file.path + ".unreadable")
+            if (!backup.exists()) runCatching { file.copyTo(backup) }
             emptyList()
         }
     }

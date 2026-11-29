@@ -24,6 +24,8 @@ object NetworkConnectionsService {
         val stored: List<NetworkConnectionModel> = try {
             appJson.decodeFromString<List<NetworkConnectionModel>>(str)
         } catch (e: Exception) {
+            // Keep the unreadable text: the next save would otherwise overwrite it.
+            if (!prefs.contains("${KEY_CONNECTIONS}_unreadable")) prefs.edit().putString("${KEY_CONNECTIONS}_unreadable", str).apply()
             emptyList()
         }
         val conns = stored.map { it.copy(password = decryptPassword(it.password)) }

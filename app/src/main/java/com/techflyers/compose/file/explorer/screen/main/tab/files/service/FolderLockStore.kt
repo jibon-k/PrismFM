@@ -483,6 +483,8 @@ object FolderLockStore {
         return try {
             appJson.decodeFromString<List<FolderLockEntry>>(json)
         } catch (_: Exception) {
+            // Keep the unreadable text: the next save would otherwise erase the only record of how to unlock.
+            if (!globalPrefs().contains("${KEY}_unreadable")) globalPrefs().edit().putString("${KEY}_unreadable", json).apply()
             emptyList()
         }
     }
