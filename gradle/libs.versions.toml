@@ -40,7 +40,8 @@ pdfbox-android = "2.0.27.0"
 sshj = "0.41.2"
 mlkit-text-recognition = "16.0.1"
 commonsCompress = "1.28.0"
-jcifs-ng = "2.1.10"
+smbj = "0.15.0"
+smbj-rpc = "0.12.13"
 xz = "1.12"
 rtfparserkit = "1.16.0"
 workRuntimeKtx = "2.12.0"
@@ -103,7 +104,8 @@ zoomable-image-coil3 = { module = "me.saket.telephoto:zoomable-image-coil3", ver
 sshj = { module = "com.hierynomus:sshj", version.ref = "sshj" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit-text-recognition" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
-jcifs-ng = { module = "eu.agno3.jcifs:jcifs-ng", version.ref = "jcifs-ng" }
+smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+smbj-rpc = { module = "com.rapid7.client:dcerpc", version.ref = "smbj-rpc" }
 xz = { module = "org.tukaani:xz", version.ref = "xz" }
 rtfparserkit = { module = "com.github.joniles:rtfparserkit", version.ref = "rtfparserkit" }
 

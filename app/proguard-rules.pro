@@ -67,9 +67,12 @@
 -dontwarn org.slf4j.**
 -dontwarn javax.security.auth.kerberos.**
 
-# jCIFS-NG
--keep class jcifs.** { *; }
--dontwarn jcifs.**
+# smbj (com.hierynomus.** is kept above). Its MBassador event bus finds @Handler methods by reflection.
+-keep class net.engio.mbassy.** { *; }
+-dontwarn net.engio.mbassy.**
+# smbj-rpc (share listing)
+-keep class com.rapid7.client.dcerpc.** { *; }
+-dontwarn com.rapid7.client.dcerpc.**
 -dontwarn javax.annotation.**
 -dontwarn javax.el.**
 -dontwarn org.ietf.jgss.**

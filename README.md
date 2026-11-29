@@ -430,7 +430,7 @@ Without them, release builds use the debug key.
 | **Markwon** | Markdown and math | 4.6.2 |
 | **ONNX Runtime** · **ML Kit** | Smart search · OCR | 1.22.0 · 16.0.1 |
 | **7-Zip** · **zip4j** · **Commons Compress** | Native archive engine & compression | bundled · 2.11.5 · 1.26.2 |
-| **SSHJ** · **jcifs-ng** · **Commons Net** | SFTP/SSH · SMB · FTP | 0.39.0 · 2.1.10 · 3.12.0 |
+| **SSHJ** · **smbj** · **Commons Net** | SFTP/SSH · SMB · FTP | 0.39.0 · 0.15.0 · 3.12.0 |
 | **Shizuku** | Privileged access | 13.1.5 |
 | **Tectonic** | Offline LaTeX | bundled |
 | **Coil 3** | Images and thumbnails | 3.3.0 |

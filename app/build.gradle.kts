@@ -208,10 +208,14 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
 
-    // SMB / CIFS support (discovery & client)
-    implementation(libs.jcifs.ng) {
+    // SMB2/3 client; smbj-rpc (dcerpc) lists shares. Its -jre Guava is excluded so the
+    // -android Guava that Media3 already brings is used instead.
+    implementation(libs.smbj) {
         exclude(group = "org.bouncycastle", module = "bcprov-jdk18on")
-        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    }
+    implementation(libs.smbj.rpc) {
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk18on")
+        exclude(group = "com.google.guava", module = "guava")
     }
 
     // QR Code Generation (offline)
