@@ -36,7 +36,7 @@ object OfficeEngineManifest {
 
     const val RELOCATE_FROM: String = "/data/data/vasuki.istanpdf/files"
 
-    fun processAbi(): String? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Process.is64Bit()) {
+    fun processAbi(): String? = if (Process.is64Bit()) {
         Build.SUPPORTED_64_BIT_ABIS.firstOrNull()
     } else {
         Build.SUPPORTED_32_BIT_ABIS.firstOrNull()

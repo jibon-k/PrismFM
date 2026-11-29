@@ -10,7 +10,6 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.core.content.FileProvider
@@ -48,22 +47,18 @@ class VideoPlayerActivity : ViewerActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
+        window.attributes.layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         WindowCompat.setDecorFitsSystemWindows(window, false)
         configureImmersiveWindow(showBars = false)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val filter = IntentFilter(ACTION_PIP_CONTROL)
-            androidx.core.content.ContextCompat.registerReceiver(
-                this,
-                pipReceiver,
-                filter,
-                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-        }
+        val filter = IntentFilter(ACTION_PIP_CONTROL)
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            pipReceiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     fun configureImmersiveWindow(showBars: Boolean) {
@@ -108,7 +103,7 @@ class VideoPlayerActivity : ViewerActivity() {
         // Collect playerState updates to change PiP actions reactively
         lifecycleScope.launch {
             videoPlayerInstance.playerState.collect { state ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode) {
+                if (isInPictureInPictureMode) {
                     updatePictureInPictureParams()
                 }
             }
@@ -136,9 +131,6 @@ class VideoPlayerActivity : ViewerActivity() {
     }
 
     fun buildPipParams(): PictureInPictureParams {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            throw UnsupportedOperationException("PiP requires Android O+")
-        }
         val isPlaying = activeInstance?.playerState?.value?.isPlaying ?: false
 
         val rewindIntent = Intent(ACTION_PIP_CONTROL).apply {
@@ -211,21 +203,17 @@ class VideoPlayerActivity : ViewerActivity() {
     }
 
     fun enterPipMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                enterPictureInPictureMode(buildPipParams())
-            } catch (e: Exception) {
-                android.util.Log.e("VideoPlayerActivity", "Failed to enter PiP: ${e.message}")
-            }
+        try {
+            enterPictureInPictureMode(buildPipParams())
+        } catch (e: Exception) {
+            android.util.Log.e("VideoPlayerActivity", "Failed to enter PiP: ${e.message}")
         }
     }
 
     fun updatePictureInPictureParams() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                setPictureInPictureParams(buildPipParams())
-            } catch (_: Exception) {}
-        }
+        try {
+            setPictureInPictureParams(buildPipParams())
+        } catch (_: Exception) {}
     }
 
     override fun onPictureInPictureModeChanged(
@@ -242,11 +230,9 @@ class VideoPlayerActivity : ViewerActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val isPlaying = activeInstance?.playerState?.value?.isPlaying ?: false
-            if (isPlaying) {
-                enterPipMode()
-            }
+        val isPlaying = activeInstance?.playerState?.value?.isPlaying ?: false
+        if (isPlaying) {
+            enterPipMode()
         }
     }
 

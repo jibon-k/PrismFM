@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.util.LruCache
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.R
@@ -212,12 +211,7 @@ object ApkBundleHelper {
                             val verName = archiveInfo.versionName
                                 ?: jsonMeta?.third?.takeIf { it.isNotBlank() }
                                 ?: globalClass.getString(R.string.unknown)
-                            val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                archiveInfo.longVersionCode.toString()
-                            } else {
-                                @Suppress("DEPRECATION")
-                                archiveInfo.versionCode.toString()
-                            }
+                            val verCode = archiveInfo.longVersionCode.toString()
                             val permissions = archiveInfo.requestedPermissions?.toList() ?: emptyList()
 
                             meta = CachedBundleMeta(

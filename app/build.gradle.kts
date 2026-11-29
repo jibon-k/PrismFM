@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.techflyers.compose.file.explorer"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 36
         versionCode = 18
         versionName = "2.6"

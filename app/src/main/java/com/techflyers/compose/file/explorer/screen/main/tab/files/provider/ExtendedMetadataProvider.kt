@@ -453,10 +453,8 @@ object ExtendedMetadataProvider {
             opts.outMimeType?.takeIf { it.isNotBlank() }?.let {
                 fields += MetadataField("Decoded Format", it)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                opts.outConfig?.let { fields += MetadataField("Pixel Config", it.name) }
-                opts.outColorSpace?.let { fields += MetadataField("Color Space (ICC)", it.name) }
-            }
+            opts.outConfig?.let { fields += MetadataField("Pixel Config", it.name) }
+            opts.outColorSpace?.let { fields += MetadataField("Color Space (ICC)", it.name) }
         }
 
         // 2. SVG viewBox inspection
@@ -629,10 +627,8 @@ object ExtendedMetadataProvider {
                 extract(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.let {
                     fields += MetadataField("Capture Frame Rate", "$it fps")
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    extract(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.let {
-                        fields += MetadataField("Total Frames", it)
-                    }
+                extract(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.let {
+                    fields += MetadataField("Total Frames", it)
                 }
             }
 
@@ -674,9 +670,7 @@ object ExtendedMetadataProvider {
             for (i in 0 until trackCount) {
                 val format = extractor.getTrackFormat(i)
                 val mime = format.getStringOrNull(MediaFormat.KEY_MIME) ?: "unknown"
-                val codecs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    format.getStringOrNull(MediaFormat.KEY_CODECS_STRING)
-                } else null
+                val codecs = format.getStringOrNull(MediaFormat.KEY_CODECS_STRING)
                 val lang = format.getStringOrNull(MediaFormat.KEY_LANGUAGE)
 
                 when {
@@ -1116,7 +1110,7 @@ object ExtendedMetadataProvider {
                 PackageManager.GET_RECEIVERS or
                 PackageManager.GET_PROVIDERS or
                 PackageManager.GET_META_DATA or
-                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES)
+                PackageManager.GET_SIGNING_CERTIFICATES
 
             @Suppress("DEPRECATION")
             val info = pm.getPackageArchiveInfo(file.absolutePath, flags)
@@ -1149,13 +1143,8 @@ object ExtendedMetadataProvider {
                 fields += MetadataField("Permissions", (info.requestedPermissions?.size ?: 0).toString())
 
                 // Signing certificate details
-                val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
-                        ?: info.signingInfo?.signingCertificateHistory?.firstOrNull()?.toByteArray()
-                } else {
-                    @Suppress("DEPRECATION")
-                    info.signatures?.firstOrNull()?.toByteArray()
-                }
+                val certBytes = info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+                    ?: info.signingInfo?.signingCertificateHistory?.firstOrNull()?.toByteArray()
                 if (certBytes != null) {
                     runCatching {
                         val cert = CertificateFactory.getInstance("X.509")

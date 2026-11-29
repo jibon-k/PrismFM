@@ -1,10 +1,8 @@
 package com.techflyers.compose.file.explorer.base
 
-import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.setContent
@@ -33,8 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.R
 import com.techflyers.compose.file.explorer.common.ui.SafeSurface
@@ -43,7 +39,6 @@ import com.techflyers.compose.file.explorer.theme.FileExplorerTheme
 
 abstract class BaseActivity : AppCompatActivity() {
 
-    private val permissionRequestCode = 2027
     private var safGrantCallback: ((Boolean) -> Unit)? = null
 
     private val checkPermissionLauncher =
@@ -115,38 +110,14 @@ abstract class BaseActivity : AppCompatActivity() {
         }
     }
 
-    private fun canAccessStorage(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-                    && ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-        }
-
-        return Environment.isExternalStorageManager()
-    }
+    private fun canAccessStorage(): Boolean = Environment.isExternalStorageManager()
 
     private fun grantStoragePermissions(): Boolean {
         if (canAccessStorage()) return true
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-            intent.data = Uri.fromParts("package", packageName, null)
-            checkPermissionLauncher.launch(intent)
-        } else {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(
-                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-                ),
-                permissionRequestCode
-            )
-        }
+        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+        intent.data = Uri.fromParts("package", packageName, null)
+        checkPermissionLauncher.launch(intent)
         return false
     }
 
@@ -156,9 +127,7 @@ abstract class BaseActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == permissionRequestCode) {
-            onPermissionGranted()
-        } else if (requestCode == com.techflyers.compose.file.explorer.screen.terminal.TerminalLauncher.TERMUX_PERMISSION_REQUEST_CODE) {
+        if (requestCode == com.techflyers.compose.file.explorer.screen.terminal.TerminalLauncher.TERMUX_PERMISSION_REQUEST_CODE) {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             com.techflyers.compose.file.explorer.screen.terminal.TerminalLauncher.onTermuxPermissionResult(this, granted)
         }

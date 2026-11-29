@@ -2,7 +2,6 @@ package com.techflyers.compose.file.explorer.screen.main.tab.files.ui.dialog
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -182,11 +181,7 @@ fun ApkPreviewDialog(
                             packageName = archiveInfo.packageName,
                             versionName = archiveInfo.versionName
                                 ?: globalClass.getString(R.string.unknown),
-                            versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                archiveInfo.longVersionCode.toString()
-                            } else {
-                                archiveInfo.versionCode.toString()
-                            },
+                            versionCode = archiveInfo.longVersionCode.toString(),
                             icon = icon,
                             size = apkFile.size.toFormattedSize(),
                             isInstalled = isInstalled,

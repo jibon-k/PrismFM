@@ -88,12 +88,7 @@ private fun createAppHolder(
         packageName = appInfo.packageName ?: "",
         path = appPath,
         versionName = packageInfo.versionName ?: globalClass.getString(R.string.unknown),
-        versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            packageInfo.longVersionCode.toInt()
-        } else {
-            @Suppress("DEPRECATION")
-            packageInfo.versionCode
-        },
+        versionCode = packageInfo.longVersionCode.toInt(),
         size = totalApkSize,
         isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) isNot 0,
         installDate = Date(packageInfo.firstInstallTime),

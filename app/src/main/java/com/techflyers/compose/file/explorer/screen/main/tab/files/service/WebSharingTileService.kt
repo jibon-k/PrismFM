@@ -1,7 +1,6 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.service
 
 import android.content.Intent
-import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
@@ -40,10 +39,8 @@ class WebSharingTileService : TileService() {
         val tile = qsTile ?: return
         val running = WebSharingServer.isLocalActive()
         tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Drop the access key: the tile can be visible on the lock screen.
-            tile.subtitle = if (running) WebSharingServer.getLocalUrl().substringBefore("/?").removePrefix("http://") else null
-        }
+        // Drop the access key: the tile can be visible on the lock screen.
+        tile.subtitle = if (running) WebSharingServer.getLocalUrl().substringBefore("/?").removePrefix("http://") else null
         tile.updateTile()
     }
 }

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.os.FileObserver
 import android.os.Looper
@@ -286,15 +285,8 @@ class FilesTab(
         stopFolderObserver()
         val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or
                 FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE
-        val observer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            object : FileObserver(File(path), mask) {
-                override fun onEvent(event: Int, name: String?) = onFolderEvent(event and mask, path)
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            object : FileObserver(path, mask) {
-                override fun onEvent(event: Int, name: String?) = onFolderEvent(event and mask, path)
-            }
+        val observer = object : FileObserver(File(path), mask) {
+            override fun onEvent(event: Int, name: String?) = onFolderEvent(event and mask, path)
         }
         observer.startWatching()
         folderObserver = observer

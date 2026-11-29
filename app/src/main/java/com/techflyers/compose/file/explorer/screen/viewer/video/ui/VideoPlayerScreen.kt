@@ -8,7 +8,6 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
-import android.os.Build
 import android.util.TypedValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -590,7 +589,7 @@ fun VideoPlayerScreen(
                         val videoActivity = context as? VideoPlayerActivity
                         if (videoActivity != null) {
                             videoActivity.enterPipMode()
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        } else {
                             try {
                                 val isPlayingNow = videoPlayerInstance.playerState.value.isPlaying
                                 val iconId = if (isPlayingNow) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
@@ -1488,19 +1487,17 @@ fun TopBar(
                 }
             )
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            add(
-                VideoTopBarAction(
-                    id = "pip",
-                    label = "Picture in Picture",
-                    icon = Icons.Default.PictureInPicture,
-                    onClick = {
-                        onEnterPiP()
-                        onUserInteraction()
-                    }
-                )
+        add(
+            VideoTopBarAction(
+                id = "pip",
+                label = "Picture in Picture",
+                icon = Icons.Default.PictureInPicture,
+                onClick = {
+                    onEnterPiP()
+                    onUserInteraction()
+                }
             )
-        }
+        )
         if (playerState.playlist.size > 1) {
             add(
                 VideoTopBarAction(

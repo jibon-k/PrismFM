@@ -7,7 +7,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -202,11 +201,7 @@ object TerminalLauncher {
 
     private fun tryStartRunCommandService(context: Context, intent: Intent): Boolean {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            context.startForegroundService(intent)
             true
         } catch (e: Exception) {
             Log.w(TAG, "startForegroundService failed, attempting startService: ${e.message}")

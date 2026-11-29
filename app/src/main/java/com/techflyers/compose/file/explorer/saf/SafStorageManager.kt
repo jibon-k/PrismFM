@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.os.Looper
 import android.os.storage.StorageManager
@@ -31,9 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Manages Storage Access Framework (SAF) tree grants and [DocumentsContract] file operations
- * for removable SD card and USB OTG volumes, particularly on Android 10 (API 29) and below
- * (API < 30) where `WRITE_EXTERNAL_STORAGE` only permits direct POSIX writes to primary
- * external storage and the app's own `Android/data/<package>` directory.
+ * for removable SD card and USB OTG volumes whose root is not directly writable.
  */
 object SafStorageManager {
 
@@ -203,21 +200,12 @@ object SafStorageManager {
             if (!uuid.isNullOrBlank()) {
                 matchedVolumeId = uuid
                 if (matchedRoot == null) {
-                    val dir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        storageVolume.directory
-                    } else {
-                        File("/storage/$uuid")
-                    }
+                    val dir = storageVolume.directory
                     if (dir != null) matchedRoot = dir
                 }
             }
             val desc = runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    storageVolume.getDescription(context)
-                } else {
-                    @Suppress("DEPRECATION")
-                    storageVolume.getDescription(context)
-                }
+                storageVolume.getDescription(context)
             }.getOrNull()
             if (!desc.isNullOrBlank()) {
                 matchedDesc = desc
@@ -262,14 +250,10 @@ object SafStorageManager {
      * Returns true if direct POSIX (`java.io.File`) writes are restricted on [file]'s volume
      * and SAF should be used.
      *
-     * On Android 10 and below (`API < 30`), removable SD cards NEVER allow direct POSIX writes
-     * outside `Android/data/<package>`. On API 30+, SAF is used if the volume root is not directly writable.
+     * SAF is used if the volume root is not directly writable.
      */
     fun requiresSafForWrite(file: File): Boolean {
         val vol = getRemovableVolumeInfo(file) ?: return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return true
-        }
         val nearestExisting = findNearestExistingFile(file) ?: vol.rootFile
         return !nearestExisting.canWrite()
     }
@@ -396,14 +380,8 @@ object SafStorageManager {
 
         var intent: Intent? = null
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && storageVolume != null) {
+        if (storageVolume != null) {
             intent = runCatching { storageVolume.createOpenDocumentTreeIntent() }.getOrNull()
-        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && storageVolume != null) {
-            @Suppress("DEPRECATION")
-            val legacyIntent = runCatching { storageVolume.createAccessIntent(null) }.getOrNull()
-            if (legacyIntent != null && legacyIntent.resolveActivity(context.packageManager) != null) {
-                intent = legacyIntent
-            }
         }
 
         val rootTreeUri = runCatching {

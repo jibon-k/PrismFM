@@ -250,9 +250,7 @@ object ApkBundleInstaller {
         packageNameHint: String? = null,
         onStarted: (() -> Unit)? = null
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
             try {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -501,9 +499,7 @@ object ApkBundleInstaller {
      * Launches the Android system package installer for a standalone `.apk` file.
      */
     fun installSingleApk(context: Context, apkFile: File) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
             try {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -691,21 +687,11 @@ object ApkBundleInstaller {
     private fun isApkSigned(context: Context, apkFile: File): Boolean {
         try {
             val pm = context.packageManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val info = pm.getPackageArchiveInfo(
-                    apkFile.absolutePath,
-                    PackageManager.GET_SIGNING_CERTIFICATES
-                )
-                if (info?.signingInfo != null) return true
-            } else {
-                @Suppress("DEPRECATION")
-                val info = pm.getPackageArchiveInfo(
-                    apkFile.absolutePath,
-                    PackageManager.GET_SIGNATURES
-                )
-                @Suppress("DEPRECATION")
-                if (!info?.signatures.isNullOrEmpty()) return true
-            }
+            val info = pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            if (info?.signingInfo != null) return true
         } catch (_: Exception) {
         }
 

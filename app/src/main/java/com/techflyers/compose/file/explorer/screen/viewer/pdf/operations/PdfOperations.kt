@@ -8,7 +8,6 @@ import android.graphics.Matrix as AndroidMatrix
 import android.graphics.pdf.PdfDocument as AndroidPdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.pdf.PdfRect
@@ -63,7 +62,7 @@ enum class CompressionLevel(val title: String, val scaleFactor: Float, val jpegQ
 enum class TargetImageFormat(val extension: String, val mimeType: String, val compressFormat: Bitmap.CompressFormat) {
     JPEG("jpg", "image/jpeg", Bitmap.CompressFormat.JPEG),
     PNG("png", "image/png", Bitmap.CompressFormat.PNG),
-    WEBP("webp", "image/webp", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP)
+    WEBP("webp", "image/webp", Bitmap.CompressFormat.WEBP_LOSSY)
 }
 
 object PdfOperations {

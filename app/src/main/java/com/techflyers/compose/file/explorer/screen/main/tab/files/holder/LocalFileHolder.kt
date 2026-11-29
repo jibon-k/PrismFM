@@ -180,8 +180,7 @@ class LocalFileHolder(
 
         private fun folderChangeTime(path: String): Long? = try {
             val st = Os.stat(path)
-            if (android.os.Build.VERSION.SDK_INT >= 27) st.st_mtim.tv_sec * 1_000_000_000L + st.st_mtim.tv_nsec
-            else st.st_mtime * 1_000_000_000L
+            st.st_mtim.tv_sec * 1_000_000_000L + st.st_mtim.tv_nsec
         } catch (_: Exception) {
             null
         }

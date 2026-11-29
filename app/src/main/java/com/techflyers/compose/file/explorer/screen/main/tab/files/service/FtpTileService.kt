@@ -34,9 +34,7 @@ class FtpTileService : TileService() {
     private fun refresh(running: Boolean) {
         val tile = qsTile ?: return
         tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (running) "${FtpServer.getLocalIpAddress()}:${FtpServer.getPort()}" else null
-        }
+        tile.subtitle = if (running) "${FtpServer.getLocalIpAddress()}:${FtpServer.getPort()}" else null
         tile.updateTile()
     }
 }

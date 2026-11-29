@@ -567,9 +567,7 @@ object UniversalDocumentConverter {
                         .setLineSpacing(2f, block.lineSpacingMult)
                         .setIncludePad(false)
                     // Justified text (Word's "both") — only left-aligned runs can be justified.
-                    if (block.justify && block.alignment == Layout.Alignment.ALIGN_NORMAL &&
-                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
-                    ) {
+                    if (block.justify && block.alignment == Layout.Alignment.ALIGN_NORMAL) {
                         builder.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
                     }
                     val layout = builder.build()

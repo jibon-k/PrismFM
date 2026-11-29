@@ -156,13 +156,7 @@ object StorageProvider {
                 try {
                     val storageVolume = storageManager.getStorageVolume(volume)
                     if (storageVolume != null) {
-                        label =
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                                storageVolume.getDescription(context) ?: volume.name
-                            } else {
-                                @Suppress("DEPRECATION")
-                                storageVolume.getDescription(context) ?: volume.name
-                            }
+                        label = storageVolume.getDescription(context) ?: volume.name
                     }
                 } catch (_: Exception) { /* Ignore */
                 }
