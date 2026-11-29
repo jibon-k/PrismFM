@@ -50,7 +50,14 @@ class FtpRemoteClient(
         client.controlEncoding = conn.effectiveEncoding
         client.bufferSize = 64 * 1024
 
-        client.connect(conn.host, conn.port)
+        try {
+            client.connect(conn.host, conn.port)
+        } catch (e: org.apache.commons.net.MalformedServerReplyException) {
+            if (e.message?.contains("SSH-") == true) {
+                throw Exception("This is an SSH server. Edit the connection and choose SFTP instead of FTP.")
+            }
+            throw e
+        }
         val reply = client.replyCode
         if (!FTPReply.isPositiveCompletion(reply)) {
             try { client.disconnect() } catch (_: Exception) {}
