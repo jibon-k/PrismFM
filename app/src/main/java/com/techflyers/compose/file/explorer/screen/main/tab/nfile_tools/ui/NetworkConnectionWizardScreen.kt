@@ -1082,7 +1082,7 @@ fun NetworkConnectionWizardScreen(tab: NetworkConnectionWizardTab) {
                 } else {
                     Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Test Connection")
+                    Text("Test", maxLines = 1)
                 }
             }
 
@@ -1130,7 +1130,7 @@ fun NetworkConnectionWizardScreen(tab: NetworkConnectionWizardTab) {
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (editing != null) "Update Connection" else "Save Connection")
+                Text(if (editing != null) "Update" else "Save", maxLines = 1)
             }
         }
     }
