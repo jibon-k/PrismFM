@@ -21,7 +21,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.Serializable
 
+@Serializable
 private data class PersistedCopyTask(
     val sourcePaths: List<String>,
     val deleteSourceFiles: Boolean,

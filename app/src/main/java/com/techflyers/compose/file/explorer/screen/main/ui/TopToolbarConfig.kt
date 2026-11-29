@@ -60,14 +60,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.R
+import com.techflyers.compose.file.explorer.common.appJson
 import com.techflyers.compose.file.explorer.common.ui.Space
+import kotlinx.serialization.Serializable
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+@Serializable
 data class TopToolbarItemConfig(
     val id: String,
     val isEnabled: Boolean = true
@@ -268,14 +269,11 @@ enum class TopToolbarOverflowItem(
 }
 
 object TopToolbarConfigUtils {
-    private val gson = Gson()
-    private val listType = object : TypeToken<List<TopToolbarItemConfig>>() {}.type
-
     fun parseButtonConfigs(json: String): List<TopToolbarItemConfig> {
         val defaults = TopToolbarButtonItem.defaultConfigs()
         if (json.isBlank()) return defaults
         return try {
-            val parsed: List<TopToolbarItemConfig>? = gson.fromJson(json, listType)
+            val parsed: List<TopToolbarItemConfig>? = appJson.decodeFromString(json)
             if (parsed.isNullOrEmpty()) {
                 defaults
             } else {
@@ -294,7 +292,7 @@ object TopToolbarConfigUtils {
         val defaults = TopToolbarOverflowItem.defaultConfigs()
         if (json.isBlank()) return defaults
         return try {
-            val parsed: List<TopToolbarItemConfig>? = gson.fromJson(json, listType)
+            val parsed: List<TopToolbarItemConfig>? = appJson.decodeFromString(json)
             if (parsed.isNullOrEmpty()) {
                 defaults
             } else {
@@ -309,7 +307,7 @@ object TopToolbarConfigUtils {
         }
     }
 
-    fun serialize(configs: List<TopToolbarItemConfig>): String = gson.toJson(configs)
+    fun serialize(configs: List<TopToolbarItemConfig>): String = appJson.encodeToString(configs)
 }
 
 @Composable

@@ -4,12 +4,14 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.util.Log
-import com.google.gson.Gson
-import com.google.gson.JsonObject
-import com.google.gson.reflect.TypeToken
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.common.DetectedMimeType
 import com.techflyers.compose.file.explorer.common.MimeTypeDetector
+import com.techflyers.compose.file.explorer.common.appJson
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import android.util.LruCache
 import java.io.File
 import java.io.RandomAccessFile
@@ -138,22 +140,16 @@ object MagikaFileTypeDetector {
             try {
                 val assets = globalClass.assets
                 val configText = assets.open("magika/config.json").bufferedReader().use { it.readText() }
-                val root = Gson().fromJson(configText, JsonObject::class.java)
-                begSize = root.get("beg_size").asInt
-                midSize = root.get("mid_size").asInt
-                endSize = root.get("end_size").asInt
-                paddingToken = root.get("padding_token").asInt
-                minSize = root.get("min_file_size_for_dl").asInt
-                labels = Gson().fromJson(
-                    root.get("target_labels_space"),
-                    object : TypeToken<List<String>>() {}.type
-                )
-                overwriteMap = if (root.has("overwrite_map")) {
-                    Gson().fromJson(
-                        root.get("overwrite_map"),
-                        object : TypeToken<Map<String, String>>() {}.type
-                    )
-                } else emptyMap()
+                val root = appJson.parseToJsonElement(configText).jsonObject
+                begSize = root.getValue("beg_size").jsonPrimitive.int
+                midSize = root.getValue("mid_size").jsonPrimitive.int
+                endSize = root.getValue("end_size").jsonPrimitive.int
+                paddingToken = root.getValue("padding_token").jsonPrimitive.int
+                minSize = root.getValue("min_file_size_for_dl").jsonPrimitive.int
+                labels = appJson.decodeFromJsonElement(root.getValue("target_labels_space"))
+                overwriteMap = root["overwrite_map"]?.let {
+                    appJson.decodeFromJsonElement<Map<String, String>>(it)
+                } ?: emptyMap()
 
                 val modelBytes = assets.open("magika/model.onnx").use { it.readBytes() }
                 env = OrtEnvironment.getEnvironment()

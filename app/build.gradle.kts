@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.baselineprofile)
 }
 
@@ -171,7 +172,7 @@ dependencies {
     // Third-Party General Utilities
     implementation(libs.apksig)
     implementation(libs.commons.net)
-    implementation(libs.gson)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.storage)
     implementation(libs.zip4j)
     implementation(libs.commons.compress)

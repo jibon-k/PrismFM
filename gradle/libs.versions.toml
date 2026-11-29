@@ -14,7 +14,7 @@ media3Exoplayer = "1.11.1"
 okio = "3.18.2"
 paletteKtx = "1.1.0"
 soraEditor = "0.23.6"
-gson = "2.15.0"
+kotlinxSerializationJson = "1.13.0"
 dataStore = "1.3.0"
 storage = "2.2.0"
 cascade_compose = "2.3.0"
@@ -85,7 +85,7 @@ pdfbox = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox-androi
 sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor", version.ref = "soraEditor" }
 sora-editor-language-java = { group = "io.github.Rosemoe.sora-editor", name = "language-java", version.ref = "soraEditor" }
 sora-editor-language-textmate = { group = "io.github.Rosemoe.sora-editor", name = "language-textmate", version.ref = "soraEditor" }
-gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 androidx-datastore = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "dataStore" }
 storage = { group = "com.anggrayudi", name = "storage", version.ref = "storage" }
 cascade-compose = { group = "me.saket.cascade", name = "cascade-compose", version.ref = "cascade_compose" }
@@ -112,5 +112,6 @@ rtfparserkit = { module = "com.github.joniles:rtfparserkit", version.ref = "rtfp
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 android-test = { id = "com.android.test", version.ref = "agp" }
 baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }

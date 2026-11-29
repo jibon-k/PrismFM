@@ -1,5 +1,8 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.service.remote
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class NetworkConnectionModel(
     val id: String,
     val name: String,
@@ -10,7 +13,7 @@ data class NetworkConnectionModel(
     val password: String,
     val rootPath: String = "/",
     val protocol: String = "http",
-    // Granular protocol & transport options (nullable for backwards compatibility with Gson)
+    // Granular protocol & transport options (nullable for backwards compatibility with older saved JSON)
     val transferMode: String? = "BINARY", // "BINARY", "ASCII", "AUTO"
     val ftpConnectionMode: String? = "PASSIVE", // "PASSIVE", "ACTIVE"
     val ftpSecurityMode: String? = "PLAIN", // "PLAIN", "FTPS_EXPLICIT", "FTPS_IMPLICIT"

@@ -4,8 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.techflyers.compose.file.explorer.common.appJson
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -23,8 +22,7 @@ object NetworkConnectionsService {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val str = prefs.getString(KEY_CONNECTIONS, null) ?: return emptyList()
         val stored: List<NetworkConnectionModel> = try {
-            val type = object : TypeToken<List<NetworkConnectionModel>>() {}.type
-            Gson().fromJson(str, type) ?: emptyList()
+            appJson.decodeFromString<List<NetworkConnectionModel>>(str)
         } catch (e: Exception) {
             emptyList()
         }
@@ -37,7 +35,7 @@ object NetworkConnectionsService {
     }
 
     private fun writeConnections(context: Context, conns: List<NetworkConnectionModel>) {
-        val str = Gson().toJson(conns.map { it.copy(password = encryptPassword(it.password)) })
+        val str = appJson.encodeToString(conns.map { it.copy(password = encryptPassword(it.password)) })
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(KEY_CONNECTIONS, str).apply()
     }

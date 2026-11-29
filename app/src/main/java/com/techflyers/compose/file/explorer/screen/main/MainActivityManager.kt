@@ -8,11 +8,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.App.Companion.logger
 import com.techflyers.compose.file.explorer.R
+import com.techflyers.compose.file.explorer.common.appJson
 import com.techflyers.compose.file.explorer.common.emptyString
 import com.techflyers.compose.file.explorer.common.fromJson
 import com.techflyers.compose.file.explorer.common.isNot
@@ -39,7 +38,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
-import java.io.InputStreamReader
 import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -1089,11 +1087,8 @@ class MainActivityManager {
 
                 if (connection.responseCode == HttpURLConnection.HTTP_OK) {
                     connection.inputStream.use { inputStream ->
-                        releases = Gson().fromJson(
-                            InputStreamReader(
-                                inputStream
-                            ),
-                            object : TypeToken<List<GithubRelease>>() {}.type
+                        releases = appJson.decodeFromString<List<GithubRelease>>(
+                            inputStream.bufferedReader().readText()
                         )
                     }
                 }

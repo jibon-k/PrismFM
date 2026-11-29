@@ -1,9 +1,9 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.service
 
 import android.content.Context
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.techflyers.compose.file.explorer.common.appJson
 import com.techflyers.compose.file.explorer.common.toFormattedSize
+import kotlinx.serialization.Serializable
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -22,6 +22,7 @@ import javax.crypto.spec.SecretKeySpec
 
 enum class FolderLockType { PIN, PATTERN }
 
+@Serializable
 data class FolderLockEntry(
     val path: String,
     val salt: String,
@@ -31,7 +32,7 @@ data class FolderLockEntry(
     val autoEncryptedBySize: Boolean = false,
     val folderSizeBytes: Long = 0L,
     val encryptedFileCount: Int = 0,
-    // Gson skips Kotlin defaults, so entries saved before this field read back as 0; 0 and 1 both mean the legacy format.
+    // Entries saved before this field read back as 1 (older builds stored 0 when re-saving them); 0 and 1 both mean the legacy format.
     val version: Int = 1
 )
 
@@ -49,7 +50,6 @@ object FolderLockStore {
     private const val TMP_SUFFIX = ".prismlock.tmp"
     const val CURRENT_VERSION = 2
 
-    private val gson = Gson()
     private val sessionUnlocked = ConcurrentHashMap.newKeySet<String>()
     private val sessionSecrets = ConcurrentHashMap<String, String>()
 
@@ -481,15 +481,14 @@ object FolderLockStore {
     private fun load(): List<FolderLockEntry> {
         val json = globalPrefs().getString(KEY, "[]") ?: "[]"
         return try {
-            val type = object : TypeToken<List<FolderLockEntry>>() {}.type
-            gson.fromJson(json, type) ?: emptyList()
+            appJson.decodeFromString<List<FolderLockEntry>>(json)
         } catch (_: Exception) {
             emptyList()
         }
     }
 
     private fun save(entries: List<FolderLockEntry>) {
-        globalPrefs().edit().putString(KEY, gson.toJson(entries)).apply()
+        globalPrefs().edit().putString(KEY, appJson.encodeToString(entries)).apply()
     }
 
     private fun globalPrefs() =

@@ -92,7 +92,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Work
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import com.google.gson.Gson
+import com.techflyers.compose.file.explorer.common.appJson
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.App.Companion.logger
 import com.techflyers.compose.file.explorer.R
@@ -185,10 +185,7 @@ fun ColumnScope.HomeTabContentView(tab: HomeTab) {
     LaunchedEffect(tab.id) {
         val config = withContext(Dispatchers.IO) {
             try {
-                Gson().fromJson(
-                    globalClass.preferencesManager.homeTabLayout,
-                    HomeLayout::class.java
-                )
+                appJson.decodeFromString<HomeLayout>(globalClass.preferencesManager.homeTabLayout)
             } catch (e: Exception) {
                 logger.logError(e)
                 getDefaultHomeLayout()
@@ -241,11 +238,11 @@ fun ColumnScope.HomeTabContentView(tab: HomeTab) {
 
             scope.launch {
                 if (isAllDisabled) {
-                    globalClass.preferencesManager.homeTabLayout = Gson().toJson(
+                    globalClass.preferencesManager.homeTabLayout = appJson.encodeToString(
                         getDefaultHomeLayout(true)
                     )
                 } else {
-                    globalClass.preferencesManager.homeTabLayout = Gson().toJson(
+                    globalClass.preferencesManager.homeTabLayout = appJson.encodeToString(
                         HomeLayout(sections)
                     )
                 }

@@ -1,7 +1,6 @@
 package com.techflyers.compose.file.explorer.screen.textEditor
 
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.techflyers.compose.file.explorer.common.appJson
 import com.techflyers.compose.file.explorer.screen.textEditor.filetype.FileTypeManager
 import com.techflyers.compose.file.explorer.screen.textEditor.language.ZipFileResolver
 import io.github.rosemoe.sora.langs.textmate.registry.FileProviderRegistry
@@ -15,7 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
-import java.io.InputStreamReader
 import java.util.zip.ZipFile
 import kotlin.system.measureNanoTime
 import kotlin.system.measureTimeMillis
@@ -134,8 +132,7 @@ class TextMatePerfSandboxTest {
         lateinit var keywordsMap: Map<String, List<String>>
         val parseTimeMs = measureTimeMillis {
             stream!!.use { s ->
-                val typeToken = object : TypeToken<Map<String, List<String>>>() {}.type
-                keywordsMap = Gson().fromJson(InputStreamReader(s), typeToken)
+                keywordsMap = appJson.decodeFromString<Map<String, List<String>>>(s.bufferedReader().readText())
             }
         }
 

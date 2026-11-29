@@ -47,7 +47,7 @@ import com.techflyers.compose.file.explorer.screen.main.ui.TopToolbarSettingsDia
 import com.techflyers.compose.file.explorer.screen.main.tab.home.data.HomeLayout
 import com.techflyers.compose.file.explorer.screen.main.tab.home.data.HomeSectionIds
 import com.techflyers.compose.file.explorer.screen.preferences.constant.ThemePreference
-import com.google.gson.Gson
+import com.techflyers.compose.file.explorer.common.appJson
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -139,10 +139,7 @@ fun AppearanceContainer() {
             onSwitchChange = { hide ->
                 prefs.hideHomeSearchBar = hide
                 try {
-                    val currentLayout = Gson().fromJson(
-                        prefs.homeTabLayout,
-                        HomeLayout::class.java
-                    )
+                    val currentLayout = appJson.decodeFromString<HomeLayout>(prefs.homeTabLayout)
                     val updatedSections = currentLayout.getSections().map {
                         if (it.id == HomeSectionIds.SEARCH_BAR) it.copy(isEnabled = !hide) else it
                     }

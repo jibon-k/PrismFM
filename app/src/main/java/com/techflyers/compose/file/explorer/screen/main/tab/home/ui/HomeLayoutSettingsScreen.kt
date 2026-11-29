@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
-import com.google.gson.Gson
+import com.techflyers.compose.file.explorer.common.appJson
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.App.Companion.logger
 import com.techflyers.compose.file.explorer.R
@@ -107,10 +107,7 @@ fun HomeLayoutSettingsScreen(
         LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
                 val config = try {
-                    Gson().fromJson(
-                        globalClass.preferencesManager.homeTabLayout,
-                        HomeLayout::class.java
-                    )
+                    appJson.decodeFromString<HomeLayout>(globalClass.preferencesManager.homeTabLayout)
                 } catch (e: Exception) {
                     logger.logError(e)
                     getDefaultHomeLayout()

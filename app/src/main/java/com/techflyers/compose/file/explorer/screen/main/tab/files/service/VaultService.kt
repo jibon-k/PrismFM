@@ -1,8 +1,14 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.service
 
 import android.content.Context
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.techflyers.compose.file.explorer.common.appJson
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
 import java.io.*
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -19,6 +25,7 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
+@Serializable
 data class VaultFileRecord(
     val id: String,
     val originalName: String,
@@ -91,8 +98,7 @@ object VaultService {
         if (!file.exists()) return emptyList()
         return try {
             val json = file.readText(Charsets.UTF_8)
-            val type = object : TypeToken<List<VaultFileRecord>>() {}.type
-            Gson().fromJson(json, type) ?: emptyList()
+            appJson.decodeFromString<List<VaultFileRecord>>(json)
         } catch (e: Exception) {
             emptyList()
         }
@@ -101,7 +107,7 @@ object VaultService {
     fun saveRecords(context: Context, records: List<VaultFileRecord>) {
         val file = getMetadataFile(context)
         try {
-            val json = Gson().toJson(records)
+            val json = appJson.encodeToString(records)
             file.writeText(json, Charsets.UTF_8)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -168,7 +174,15 @@ object VaultService {
         val random = SecureRandom()
         val salt = ByteArray(SALT_LEN).also { random.nextBytes(it) }
         val iv = ByteArray(IV_LEN).also { random.nextBytes(it) }
-        val metaBytes = Gson().toJson(metadata).toByteArray(Charsets.UTF_8)
+        val metaJson = JsonObject(metadata.mapValues { (_, v) ->
+            when (v) {
+                null -> JsonNull
+                is Number -> JsonPrimitive(v)
+                is Boolean -> JsonPrimitive(v)
+                else -> JsonPrimitive(v.toString())
+            }
+        })
+        val metaBytes = metaJson.toString().toByteArray(Charsets.UTF_8)
         val cipher = aesCipher(Cipher.ENCRYPT_MODE, password, salt, iv)
         writeAtomically(dest) { out ->
             out.write(MAGIC_V2.toByteArray(Charsets.UTF_8))
@@ -227,8 +241,17 @@ object VaultService {
     }
 
     private fun parseMeta(bytes: ByteArray): Map<*, *> = try {
-        Gson().fromJson(String(bytes, Charsets.UTF_8), Map::class.java)
-            ?.takeIf { it["size"] is Number }
+        // Flat map with numbers as Double, the same shape the previous reader returned.
+        appJson.parseToJsonElement(String(bytes, Charsets.UTF_8)).jsonObject
+            .mapValues { (_, v) ->
+                val p = v as? JsonPrimitive
+                when {
+                    p == null || p is JsonNull -> null
+                    p.isString -> p.content
+                    else -> p.booleanOrNull ?: p.doubleOrNull
+                }
+            }
+            .takeIf { it["size"] is Number }
             ?: throw IllegalStateException()
     } catch (e: Exception) {
         throw Exception("Wrong password or corrupted vault file")

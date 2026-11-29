@@ -16,12 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import com.google.gson.Gson
-import com.google.gson.GsonBuilder
-import com.google.gson.reflect.TypeToken
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.App.Companion.logger
 import com.techflyers.compose.file.explorer.R
+import com.techflyers.compose.file.explorer.common.appJson
+import com.techflyers.compose.file.explorer.common.appJsonPretty
 import com.techflyers.compose.file.explorer.common.emptyString
 import com.techflyers.compose.file.explorer.common.isDarkTheme
 import com.techflyers.compose.file.explorer.common.isNot
@@ -111,15 +110,12 @@ class TextEditorManager {
     fun updateSymbols() {
         if (!customSymbolsFile.exists()) {
             customSymbolsFile.writeText(
-                GsonBuilder().setPrettyPrinting().create().toJson(defaultSymbolHolders)
+                appJsonPretty.encodeToString<List<SymbolHolder>>(defaultSymbolHolders)
             )
         }
 
         try {
-            customSymbolHolders = Gson().fromJson(
-                customSymbolsFile.readText(),
-                object : TypeToken<ArrayList<SymbolHolder>>() {}.type
-            )
+            customSymbolHolders = appJson.decodeFromString<ArrayList<SymbolHolder>>(customSymbolsFile.readText())
         } catch (e: Exception) {
             logger.logError(e)
             globalClass.showMsg(R.string.failed_to_load_symbols_file)
