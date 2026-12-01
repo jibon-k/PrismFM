@@ -26,6 +26,7 @@ class MagikaContentTypesTest {
         val fortran = kb.getValue("fortran")
         assertTrue(fortran.isText)
         assertTrue("f90" in fortran.extensions)
+        assertEquals("code", fortran.group)
         assertEquals("text/x-tex", kb.getValue("latex").mimeType)
     }
 

@@ -175,7 +175,7 @@ data class FileContentIcon(
  * Maps a Magika label to the corresponding [FileContentIcon].
  * Returns null if the label doesn't map to a known icon.
  */
-private fun magikaIconForLabel(label: String): FileContentIcon? = when (label) {
+private fun magikaIcon(result: MagikaFileTypeDetector.Result): FileContentIcon? = when (result.label) {
     "java" -> FileContentIcon(PrismIcons.Java)
     "kotlin" -> FileContentIcon(PrismIcons.Kotlin)
     "markdown" -> FileContentIcon(PrismIcons.Markdown)
@@ -201,7 +201,12 @@ private fun magikaIconForLabel(label: String): FileContentIcon? = when (label) {
         FileContentIcon(PrismIcons.Code)
     "txt", "csv", "tsv", "ini", "toml", "rst", "diff", "rtf" ->
         FileContentIcon(Icons.Default.Description)
-    else -> null
+    // Any other label: fall back on Magika's group, so new code languages (fortran, cobol, …) get an icon
+    else -> when (result.group) {
+        "code" -> FileContentIcon(PrismIcons.Code)
+        "text" -> FileContentIcon(Icons.Default.Description)
+        else -> null
+    }
 }
 
 @Composable
@@ -311,7 +316,7 @@ fun FileContentIcon(item: ContentHolder) {
         if (cachedIcon != null) {
             cachedIcon
         } else {
-            val fromDetector = MagikaFileTypeDetector.getCachedResult(item.file)?.let { magikaIconForLabel(it.label) }
+            val fromDetector = MagikaFileTypeDetector.getCachedResult(item.file)?.let { magikaIcon(it) }
             if (fromDetector != null) {
                 iconCache.put(cacheKey, fromDetector)
                 fromDetector
@@ -320,7 +325,7 @@ fun FileContentIcon(item: ContentHolder) {
                     value = withContext(Dispatchers.IO) {
                         try {
                             val result = MagikaFileTypeDetector.detect(item.file)
-                            val resolved = result?.let { magikaIconForLabel(it.label) } ?: extensionIcon
+                            val resolved = result?.let { magikaIcon(it) } ?: extensionIcon
                             iconCache.put(cacheKey, resolved)
                             resolved
                         } catch (_: Exception) {

@@ -53,7 +53,9 @@ object MagikaFileTypeDetector {
         val isText: Boolean,
         val suggestedExtension: String,
         /** Every extension Magika's KB lists for [label]; empty for the MIME fallback. */
-        val extensions: List<String> = emptyList()
+        val extensions: List<String> = emptyList(),
+        /** Magika's content group for [label], e.g. "code", "text", "image"; empty for the MIME fallback. */
+        val group: String = ""
     ) {
         fun toDetectedMimeType() = DetectedMimeType(mimeType, isText, probability)
     }
@@ -130,7 +132,8 @@ object MagikaFileTypeDetector {
                         mimeType = mapping.mimeType,
                         isText = mapping.isText,
                         suggestedExtension = mapping.extensions.firstOrNull().orEmpty(),
-                        extensions = mapping.extensions
+                        extensions = mapping.extensions,
+                        group = mapping.group
                     )
                 }
             }
@@ -225,7 +228,8 @@ object MagikaFileTypeDetector {
 internal data class MagikaLabelMapping(
     val mimeType: String,
     val isText: Boolean,
-    val extensions: List<String>
+    val extensions: List<String>,
+    val group: String = ""
 )
 
 /** Parses Magika's content_types_kb.min.json: label -> { mime_type, is_text, extensions, ... }. */
@@ -237,6 +241,7 @@ internal fun parseMagikaContentTypes(text: String): Map<String, MagikaLabelMappi
             mimeType = entry["mime_type"]?.jsonPrimitive?.contentOrNull
                 ?: if (isText) "text/plain" else "application/octet-stream",
             isText = isText,
-            extensions = entry["extensions"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+            extensions = entry["extensions"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty(),
+            group = entry["group"]?.jsonPrimitive?.contentOrNull.orEmpty()
         )
     }

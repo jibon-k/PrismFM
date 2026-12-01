@@ -148,7 +148,8 @@ object FileMimeType {
     val codeFileType = setOf(
         javaFileType, "xml", "py", "css", kotlinFileType, "cs", "xml", jsonFileType,
         "js", "ts", "php", "rb", "pl", "sh", "cpp", "c", "h", "swift", "go", "rs",
-        "scala", "sql", "r", "ini", "yaml", "yml"
+        "scala", "sql", "r", "ini", "yaml", "yml",
+        "f", "for", "f77", "f90", "f95", "f03", "f08"
     )
 
     @JvmField
