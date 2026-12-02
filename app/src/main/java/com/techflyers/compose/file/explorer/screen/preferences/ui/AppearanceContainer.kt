@@ -1,5 +1,6 @@
 package com.techflyers.compose.file.explorer.screen.preferences.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BorderBottom
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CallToAction
+import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Nightlight
@@ -84,6 +86,19 @@ fun AppearanceContainer() {
                 )
             }
         )
+
+        // Wallpaper colors only exist on Android 12+.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PreferenceDivider()
+
+            PreferenceItem(
+                label = stringResource(R.string.dynamic_color),
+                supportingText = stringResource(R.string.dynamic_color_desc),
+                icon = Icons.Rounded.ColorLens,
+                switchState = prefs.dynamicColor,
+                onSwitchChange = { prefs.dynamicColor = it }
+            )
+        }
 
         PreferenceDivider()
 

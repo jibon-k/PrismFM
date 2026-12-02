@@ -62,6 +62,13 @@ class PreferencesManager {
         getPreferencesKey = { intPreferencesKey(it) }
     )
 
+    /** Wallpaper colors on Android 12+; off uses the Prism palette. */
+    var dynamicColor by prefMutableState(
+        keyName = "dynamicColor",
+        defaultValue = true,
+        getPreferencesKey = { booleanPreferencesKey(it) }
+    )
+
     var showBottomBarLabels by prefMutableState(
         keyName = "showBottomBarLabels",
         defaultValue = true,
