@@ -84,7 +84,7 @@ object DocumentTextExtractor {
         return try {
             PDFBoxResourceLoader.init(globalClass)
             com.tom_roush.pdfbox.pdmodel.PDDocument.load(file).use { doc ->
-                com.tom_roush.pdfbox.text.PDFTextStripper().getText(doc)
+                com.tom_roush.pdfbox.text.PDFTextStripper().apply { pageEnd = "\u000C" }.getText(doc)
             }
         } catch (_: Exception) {
             ""

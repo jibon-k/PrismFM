@@ -33,9 +33,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-import java.io.BufferedReader
 import java.io.File
-import java.io.FileReader
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -201,8 +199,7 @@ class SearchManager {
                                     SearchResult(
                                         file = holder,
                                         matchType = SearchResult.MatchType.CONTENT,
-                                        lineNumber = 1,
-                                        matchedLine = "Semantic match score: ${(aiRes.score * 100).toInt()}%"
+                                        matches = listOf(SearchResult.ContentMatch("Semantic match score: ${(aiRes.score * 100).toInt()}%"))
                                     )
                                 )
                             }
@@ -337,7 +334,7 @@ class SearchManager {
     }
 
     private fun addSearchResult(result: SearchResult) {
-        val key = "${result.file.uniquePath}|${result.matchType}|${result.lineNumber ?: 0}"
+        val key = "${result.file.uniquePath}|${result.matchType}"
         if (!seenResultKeys.add(key)) return
         // Atomic count so parallel workers never add more than maxResults.
         if (resultCount.incrementAndGet() > searchOptions.maxResults) return
@@ -520,7 +517,7 @@ class SearchManager {
                         SearchResult(
                             file = item,
                             matchType = SearchResult.MatchType.FILENAME,
-                            matchedLine = "${apkInfo.first} (${apkInfo.second})"
+                            matches = listOf(SearchResult.ContentMatch("${apkInfo.first} (${apkInfo.second})"))
                         )
                     )
                 }
@@ -543,28 +540,56 @@ class SearchManager {
         if (!isSearching || !file.isValid() || file.size > searchOptions.maxFileSize) return
 
         try {
+            val isPdf = file.extension.equals(FileMimeType.pdfFileType, ignoreCase = true)
+            if (isPdf && withContext(Dispatchers.IO) { searchPdfByPage(file, searchPattern) }) return
             val text = withContext(Dispatchers.IO) {
-                DocumentTextExtractor.extract(file.file)
+                contentTextCache.getOrPut(file.file) { DocumentTextExtractor.extract(it) }
             }
-            if (text.isNotBlank() && isSearching) {
-                var lineNumber = 0
-                for (line in text.lineSequence()) {
-                    lineNumber++
-                    if (matchesQuery(line, searchPattern)) {
-                        addSearchResult(
-                            SearchResult(
-                                file = file,
-                                matchType = SearchResult.MatchType.CONTENT,
-                                lineNumber = lineNumber,
-                                matchedLine = line.trim().take(100)
-                            )
-                        )
-                        return
-                    }
-                    if (lineNumber % 500 == 0) yield()
-                }
-            }
+            if (!isSearching) return
+            val (matches, count) = findContentMatches(text, byPage = isPdf) { matchesQuery(it, searchPattern) }
+            addContentResult(file, matches, count)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {}
+    }
+
+    /**
+     * Searches the PDF's cached pages, then reads further pages only until one matches, caching what was
+     * read so the next search continues from there. A fully read PDF reports every match.
+     * @return false if the PDF can't be read page by page (the caller then extracts it whole)
+     */
+    private suspend fun searchPdfByPage(file: LocalFileHolder, searchPattern: Pattern?): Boolean {
+        val cached = contentTextCache.read(file.file)
+        val pages = cached?.text?.takeIf { it.isNotEmpty() }?.split('\u000C')?.toMutableList() ?: mutableListOf()
+        val matches: (String) -> Boolean = { matchesQuery(it, searchPattern) }
+
+        val (cachedMatches, cachedCount) = findContentMatches(pages.joinToString("\u000C"), byPage = true, matches = matches)
+        if (cachedCount > 0 || cached?.complete == true) {
+            addContentResult(file, cachedMatches, cachedCount)
+            return true
+        }
+
+        val reader = runCatching { PdfPageReader(file.file) }.getOrNull() ?: return false
+        reader.use {
+            var complete = pages.size >= reader.pageCount
+            try {
+                for (index in pages.size until reader.pageCount) {
+                    if (!isSearching) return true
+                    val text = reader.pageText(index)
+                    pages += text
+                    complete = pages.size == reader.pageCount
+                    val (found, count) = findContentMatches(text, byPage = true, firstPage = index + 1, matches = matches)
+                    if (count > 0) {
+                        addContentResult(file, found, count)
+                        return true
+                    }
+                }
+            } finally {
+                // Only whole pages are in [pages], so this is safe to keep even if the search was stopped.
+                if (pages.isNotEmpty()) contentTextCache.write(file.file, pages.joinToString("\u000C"), complete)
+            }
+        }
+        return true
     }
 
     private suspend fun searchInFileContent(
@@ -576,36 +601,40 @@ class SearchManager {
         try {
             if (!file.isValid() || file.size > searchOptions.maxFileSize) return
 
+            val matches = ArrayList<SearchResult.ContentMatch>()
+            var count = 0
             withContext(Dispatchers.IO) {
-                BufferedReader(FileReader(file.file)).use { reader ->
-                    var lineNumber = 0
-                    var line: String?
-
-                    while (reader.readLine().also { line = it } != null && isSearching) {
-                        lineNumber++
-                        line?.let { currentLine ->
-                            if (matchesQuery(currentLine, searchPattern)) {
-                                addSearchResult(
-                                    SearchResult(
-                                        file = file,
-                                        matchType = SearchResult.MatchType.CONTENT,
-                                        lineNumber = lineNumber,
-                                        matchedLine = currentLine.trim().take(100)
-                                    )
-                                )
-                                return@withContext
+                file.file.bufferedReader().useLines { lines ->
+                    for ((index, line) in lines.withIndex()) {
+                        if (!isSearching) break
+                        if (matchesQuery(line, searchPattern)) {
+                            count++
+                            if (matches.size < MAX_CONTENT_MATCHES) {
+                                matches += SearchResult.ContentMatch(line.trim().take(100), index + 1)
                             }
                         }
-
-                        if (lineNumber % 1000 == 0) {
-                            yield()
-                        }
+                        if (index % 1000 == 999) yield()
                     }
                 }
             }
+            addContentResult(file, matches, count)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             // Skip files that can't be read
         }
+    }
+
+    private fun addContentResult(file: ContentHolder, matches: List<SearchResult.ContentMatch>, count: Int) {
+        if (count == 0) return
+        addSearchResult(
+            SearchResult(
+                file = file,
+                matchType = SearchResult.MatchType.CONTENT,
+                matches = matches,
+                matchCount = count
+            )
+        )
     }
 
     private fun matchesQuery(text: String, searchPattern: Pattern?): Boolean {
@@ -624,6 +653,10 @@ class SearchManager {
 }
 
 private const val SEARCH_PARALLELISM = 4
+
+private val contentTextCache by lazy {
+    ContentTextCache(File(globalClass.cacheDir, "content_text"), maxBytes = 100L * 1024 * 1024)
+}
 
 /** True if [path] is [root] or below it. Both must be canonical. "/a" is not inside "/ab". */
 internal fun isInsideTree(path: String, root: String?): Boolean {

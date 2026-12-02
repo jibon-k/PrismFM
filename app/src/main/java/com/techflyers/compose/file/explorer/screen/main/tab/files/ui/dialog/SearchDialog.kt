@@ -995,6 +995,8 @@ private fun SearchResultsSection(
     }
 }
 
+private const val COLLAPSED_MATCHES = 3
+
 @Composable
 private fun SearchResultItem(
     searchResult: SearchResult,
@@ -1051,33 +1053,49 @@ private fun SearchResultItem(
             }
 
             // Content preview for content matches
-            if (searchResult.matchType == SearchResult.MatchType.CONTENT &&
-                !searchResult.matchedLine.isNullOrEmpty()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+            if (searchResult.matchType == SearchResult.MatchType.CONTENT && searchResult.matches.isNotEmpty()) {
+                var showAll by remember(searchResult) { mutableStateOf(false) }
+                val shown = if (showAll) searchResult.matches else searchResult.matches.take(COLLAPSED_MATCHES)
+                shown.forEach { match ->
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        match.location?.let { location ->
+                            Text(
+                                text = stringResource(if (match.isPage) R.string.page else R.string.line, location),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(color = MaterialTheme.colorScheme.surfaceContainer),
+                        ) {
+                            Text(
+                                text = match.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(8.dp),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (searchResult.matchCount > COLLAPSED_MATCHES) {
                     Text(
-                        text = stringResource(R.string.line, searchResult.lineNumber!!),
+                        text = when {
+                            !showAll -> stringResource(R.string.show_all_matches, searchResult.matchCount)
+                            searchResult.matchCount > searchResult.matches.size ->
+                                stringResource(R.string.showing_first_matches, searchResult.matches.size, searchResult.matchCount)
+                            else -> stringResource(R.string.show_less)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(8.dp)
-                    )
-                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .background(color = MaterialTheme.colorScheme.surfaceContainer),
-                    ) {
-                        Text(
-                            text = searchResult.matchedLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(8.dp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
+                            .clickable { showAll = !showAll }
+                            .padding(8.dp)
+                    )
                 }
             }
         }

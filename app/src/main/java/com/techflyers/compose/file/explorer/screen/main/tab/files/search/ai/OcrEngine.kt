@@ -96,32 +96,11 @@ class MlKitOcrEngine : OcrEngine {
                         for (i in 0 until pageCount) {
                             try {
                                 val page = renderer.openPage(i)
-                                page.use {
-                                    // Render at 2× scale (≈150 DPI) for good OCR quality
-                                    val scale = 2
-                                    val width = page.width * scale
-                                    val height = page.height * scale
-                                    val bitmap = Bitmap.createBitmap(
-                                        width, height, Bitmap.Config.ARGB_8888
-                                    )
-                                    // Fill white background so ML Kit sees text correctly
-                                    bitmap.eraseColor(Color.WHITE)
-                                    page.render(
-                                        bitmap,
-                                        null,
-                                        null,
-                                        PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
-                                    )
-                                    val inputImage = InputImage.fromBitmap(bitmap, 0)
-                                    val pageText = recognizeText(inputImage)
-                                    if (pageText.isNotBlank()) {
-                                        sb.append(pageText).append('\n')
-                                    }
-                                    bitmap.recycle()
-                                }
+                                page.use { sb.append(recognizePage(it)) }
                             } catch (_: Exception) {
                                 // Skip pages that fail to render
                             }
+                            sb.append('\u000C') // page break, as in PDF text extraction
                         }
                     }
                 }
@@ -130,6 +109,19 @@ class MlKitOcrEngine : OcrEngine {
             }
             sb.toString()
         }
+
+    /** OCR one rendered PDF page (at 2× scale, ≈150 DPI, for good OCR quality). */
+    suspend fun recognizePage(page: PdfRenderer.Page): String {
+        val bitmap = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+        try {
+            // Fill white background so ML Kit sees text correctly
+            bitmap.eraseColor(Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            return recognizeText(InputImage.fromBitmap(bitmap, 0))
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     /**
      * Suspend wrapper around ML Kit's callback-based [TextRecognizer.process].

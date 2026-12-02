@@ -21,11 +21,11 @@ object PlatformPdf {
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.VANILLA_ICE_CREAM)
     private val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
 
-    /** All page text, pages separated by a blank line; null if unsupported or unreadable. */
+    /** All page text, with a form feed between pages; null if unsupported or unreadable. */
     fun text(file: File): String? {
         if (!supported) return null
         return read({ ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) }) { renderer ->
-            (0 until renderer.pageCount).joinToString("\n\n") { index ->
+            (0 until renderer.pageCount).joinToString("\u000C") { index ->
                 renderer.openPage(index).use { page -> page.textContents.joinToString("\n") { it.text } }
             }
         }
