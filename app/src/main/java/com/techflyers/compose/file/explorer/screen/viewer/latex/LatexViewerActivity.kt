@@ -360,44 +360,41 @@ private fun LatexViewerScreen(
         }
     }
 
-    // Load source
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            try {
-                val file = File(filePath)
-                if (file.exists()) {
-                    sourceContent = file.readText()
-                } else {
-                    context.contentResolver.openInputStream(instance.uri)?.use { stream ->
-                        sourceContent = stream.bufferedReader().readText()
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-    }
-
     // Initial compilation
     LaunchedEffect(Unit) {
         compile()
     }
 
-    // Load / reload content on resume (e.g. after editing in TextEditorActivity)
+    // Load the source on the first resume; reload after editing in TextEditorActivity
+    var sourceLoaded by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch(Dispatchers.IO) {
             try {
                 val file = File(filePath)
                 val tempFile = File(context.cacheDir, targetTexName)
-                val targetFile = if (file.exists()) file else if (tempFile.exists()) tempFile else null
+                if (!sourceLoaded) {
+                    // A cache copy left from an earlier document of the same name is not this source
+                    if (!file.exists()) tempFile.delete()
+                    val text = if (file.exists()) file.readText()
+                    else context.contentResolver.openInputStream(instance.uri)?.use { it.bufferedReader().readText() }
+                    withContext(Dispatchers.Main) {
+                        if (text != null) sourceContent = text
+                        sourceLoaded = true
+                    }
+                    return@launch
+                }
+                // Without a real path the editor works on tempFile, which must be written back
+                val editedCopy = !file.exists() && tempFile.exists()
                 val newText = when {
-                    targetFile != null && targetFile.exists() -> targetFile.readText()
+                    file.exists() -> file.readText()
+                    editedCopy -> tempFile.readText()
                     else -> context.contentResolver.openInputStream(instance.uri)?.use { stream ->
                         stream.bufferedReader().readText()
                     }
                 }
                 if (newText != null && newText != sourceContent) {
                     withContext(Dispatchers.Main) { sourceContent = newText }
-                    // Sync back to instance.uri if it's a content URI
-                    if (instance.uri.scheme == "content") {
+                    if (editedCopy && instance.uri.scheme == "content") {
                         try {
                             context.contentResolver.openOutputStream(instance.uri, "wt")?.use { out ->
                                 out.write(newText.toByteArray())
