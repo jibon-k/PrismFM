@@ -67,6 +67,8 @@
     <string name="recycle_bin_retention_desc">Files older than this retention period will be permanently deleted</string>
     <string name="recycle_bin_retention_days_format">%d days</string>
     <string name="empty_recycle_bin">Empty Recycle Bin</string>
+    <string name="disable_recycle_bin">Disable Recycle Bin</string>
+    <string name="disable_recycle_bin_desc">Delete files permanently instead of moving them to the Recycle Bin, and hide it from the home screen</string>
     <string name="empty_recycle_bin_warning">Permanently delete all files currently in the Recycle Bin? This action cannot be undone.</string>
     <string name="recycle_bin_empty">Recycle Bin is empty</string>
     <string name="recycle_bin_already_empty">Recycle Bin is already empty</string>

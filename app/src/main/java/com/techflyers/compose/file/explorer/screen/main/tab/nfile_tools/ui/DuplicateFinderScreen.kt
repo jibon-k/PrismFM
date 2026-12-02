@@ -70,7 +70,9 @@ fun DuplicateFinderScreen(tab: DuplicateFinderTab) {
     var showCustomSizeDialog by remember { mutableStateOf(false) }
 
     val preferencesManager = globalClass.preferencesManager
-    var moveToRecycleBin by remember { mutableStateOf(preferencesManager.moveToRecycleBin) }
+    var moveToRecycleBin by remember {
+        mutableStateOf(preferencesManager.moveToRecycleBin && !preferencesManager.disableRecycleBin)
+    }
     var showRememberChoice by remember { mutableStateOf(false) }
     var rememberChoice by remember { mutableStateOf(false) }
 
@@ -508,34 +510,36 @@ fun DuplicateFinderScreen(tab: DuplicateFinderTab) {
                         Text("This will remove $selectedFilesCount duplicate files and reclaim ${selectedFilesSize.toFormattedSize()} of storage space.")
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        CheckableText(
-                            modifier = Modifier.fillMaxWidth(),
-                            checked = moveToRecycleBin,
-                            onCheckedChange = {
-                                moveToRecycleBin = it
-                                showRememberChoice = true
-                            },
-                            text = {
-                                Text(
-                                    modifier = Modifier.alpha(0.85f),
-                                    text = stringResource(R.string.move_to_recycle_bin)
-                                )
-                            }
-                        )
-
-                        if (showRememberChoice) {
-                            Spacer(modifier = Modifier.height(4.dp))
+                        if (!preferencesManager.disableRecycleBin) {
                             CheckableText(
                                 modifier = Modifier.fillMaxWidth(),
-                                checked = rememberChoice,
-                                onCheckedChange = { rememberChoice = it },
+                                checked = moveToRecycleBin,
+                                onCheckedChange = {
+                                    moveToRecycleBin = it
+                                    showRememberChoice = true
+                                },
                                 text = {
                                     Text(
-                                        modifier = Modifier.alpha(0.7f),
-                                        text = stringResource(R.string.remember_this_choice)
+                                        modifier = Modifier.alpha(0.85f),
+                                        text = stringResource(R.string.move_to_recycle_bin)
                                     )
                                 }
                             )
+
+                            if (showRememberChoice) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                CheckableText(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    checked = rememberChoice,
+                                    onCheckedChange = { rememberChoice = it },
+                                    text = {
+                                        Text(
+                                            modifier = Modifier.alpha(0.7f),
+                                            text = stringResource(R.string.remember_this_choice)
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 },

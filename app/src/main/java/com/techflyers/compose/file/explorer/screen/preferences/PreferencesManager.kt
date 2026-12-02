@@ -695,6 +695,13 @@ class PreferencesManager {
         getPreferencesKey = { booleanPreferencesKey(it) }
     )
 
+    /** Deletes are always permanent and the recycle bin is hidden (the folder and its items stay). */
+    var disableRecycleBin by prefMutableState(
+        keyName = "disableRecycleBin",
+        defaultValue = false,
+        getPreferencesKey = { booleanPreferencesKey(it) }
+    )
+
     var autoEmptyRecycleBin by prefMutableState(
         keyName = "autoEmptyRecycleBin",
         defaultValue = false,
