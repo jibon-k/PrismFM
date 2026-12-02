@@ -17,6 +17,7 @@ object PdfSecurityService {
     }
 
     fun isPasswordProtected(context: Context, uri: Uri): Boolean {
+        PlatformPdf.needsPassword(context, uri)?.let { return it }
         ensurePdfBox(context)
         return try {
             context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -32,6 +33,7 @@ object PdfSecurityService {
         val outputDirectory = File(context.cacheDir, "decrypted_pdfs").apply { mkdirs() }
         val output = File(outputDirectory, "unlocked_${System.currentTimeMillis()}.pdf")
         try {
+            if (PlatformPdf.removePassword(context, uri, password, output)) return output
             context.contentResolver.openInputStream(uri)?.use { input ->
                 PDDocument.load(input, password).use { document ->
                     document.setAllSecurityToBeRemoved(true)

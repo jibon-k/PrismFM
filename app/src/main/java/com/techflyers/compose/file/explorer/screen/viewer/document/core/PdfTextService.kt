@@ -75,6 +75,7 @@ class PdfTextServiceImpl : PdfTextService {
         pageCount: Int
     ): List<PdfSearchMatch> {
         if (query.isBlank()) return emptyList()
+        PlatformPdf.search(context, uri, query.trim(), pageCount)?.let { return it }
         val doc = getOrLoadDoc(context, uri) ?: return emptyList()
         val lower = query.trim().lowercase()
         synchronized(lock) {

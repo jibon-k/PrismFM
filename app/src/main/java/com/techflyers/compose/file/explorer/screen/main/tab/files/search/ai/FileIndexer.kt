@@ -3,7 +3,7 @@ package com.techflyers.compose.file.explorer.screen.main.tab.files.search.ai
 import android.util.Base64
 import com.techflyers.compose.file.explorer.App
 import com.techflyers.compose.file.explorer.common.appJson
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.techflyers.compose.file.explorer.screen.main.tab.files.search.DocumentTextExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -322,7 +322,7 @@ object FileIndexer {
                 ext == ".xlsx" -> extractXlsxText(file)
                 ext == ".pptx" -> extractPptxText(file)
                 ext == ".pdf" -> {
-                    val native = extractPdfText(file)
+                    val native = DocumentTextExtractor.extractPdf(file)
                     if (native.trim().length < 50 && ocrEngine != null) {
                         ocrEngine.extractTextFromPdf(file)
                     } else {
@@ -409,16 +409,6 @@ object FileIndexer {
                 }
             }
             sb.toString()
-        } catch (_: Exception) { "" }
-    }
-
-    private fun extractPdfText(file: File): String {
-        return try {
-            PDFBoxResourceLoader.init(App.globalClass)
-            val document = com.tom_roush.pdfbox.pdmodel.PDDocument.load(file)
-            document.use { doc ->
-                com.tom_roush.pdfbox.text.PDFTextStripper().getText(doc)
-            }
         } catch (_: Exception) { "" }
     }
 }

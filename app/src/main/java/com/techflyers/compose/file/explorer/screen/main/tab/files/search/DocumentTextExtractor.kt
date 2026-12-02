@@ -3,6 +3,7 @@ package com.techflyers.compose.file.explorer.screen.main.tab.files.search
 import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.screen.main.tab.files.misc.FileMimeType
 import com.techflyers.compose.file.explorer.screen.main.tab.files.search.ai.MlKitOcrEngine
+import com.techflyers.compose.file.explorer.screen.viewer.document.core.PlatformPdf
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import java.io.File
 import java.util.zip.ZipFile
@@ -79,6 +80,7 @@ object DocumentTextExtractor {
     }
 
     fun extractPdf(file: File): String {
+        PlatformPdf.text(file)?.let { return it }
         return try {
             PDFBoxResourceLoader.init(globalClass)
             com.tom_roush.pdfbox.pdmodel.PDDocument.load(file).use { doc ->
