@@ -115,6 +115,7 @@ object PdfToMarkdown {
                     text = line,
                     fontSize = sizes[sizes.size / 2],
                     bold = positions.count(::isBold) >= positions.size * 0.8,
+                    mono = positions.count(::isMono) >= positions.size * 0.8,
                     top = positions.minOf { it.yDirAdj - it.heightDir },
                     bottom = positions.maxOf { it.yDirAdj },
                     left = positions.minOf { it.xDirAdj }
@@ -127,6 +128,13 @@ object PdfToMarkdown {
         private fun size(tp: TextPosition): Float {
             val pt = tp.fontSizeInPt
             return if (pt.isFinite() && pt > 0.5f) pt else tp.yScale.coerceAtLeast(1f)
+        }
+
+        private fun isMono(tp: TextPosition): Boolean {
+            val font = tp.font ?: return false
+            val name = font.name.orEmpty().lowercase()
+            return font.fontDescriptor?.isFixedPitch == true ||
+                listOf("mono", "courier", "consol", "menlo", "code").any { it in name }
         }
 
         private fun isBold(tp: TextPosition): Boolean {

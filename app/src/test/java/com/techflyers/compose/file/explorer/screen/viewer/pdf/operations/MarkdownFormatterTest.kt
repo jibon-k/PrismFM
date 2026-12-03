@@ -11,9 +11,9 @@ class MarkdownFormatterTest {
     private class Page {
         val lines = mutableListOf<PdfTextLine>()
         private var y = 50f
-        fun line(text: String, size: Float = 10f, bold: Boolean = false, left: Float = 72f, gapBefore: Float = 0f) {
+        fun line(text: String, size: Float = 10f, bold: Boolean = false, left: Float = 72f, gapBefore: Float = 0f, mono: Boolean = false) {
             y += gapBefore
-            lines += PdfTextLine(text, size, bold, top = y, bottom = y + size, left = left)
+            lines += PdfTextLine(text, size, bold, top = y, bottom = y + size, left = left, mono = mono)
             y += size + 4f
         }
     }
@@ -91,6 +91,23 @@ class MarkdownFormatterTest {
         assertTrue(md, md.contains("**Definition**"))
         assertTrue(md, md.contains("\\# not a heading"))
         assertTrue(md, md.contains("1999\\. A year, not a list"))
+    }
+
+    @Test
+    fun linesWithTinyGlyphHeightsStillJoinAndCodeIsFenced() {
+        // PDFBox can report near-zero glyph heights, so top == bottom; only baselines tell lines apart.
+        fun l(text: String, y: Float, mono: Boolean = false) = PdfTextLine(text, 10f, top = y, bottom = y, mono = mono)
+        val md = MarkdownFormatter.format(listOf(listOf(
+            l("A time series with  tsibble  objects", 100f),
+            l("and more text.", 112f),
+            l("y <- tsibble(", 136f, mono = true),
+            l("  Year = 2015:2019", 148f, mono = true),
+            l("After the code.", 172f)
+        )))
+        assertEquals(
+            "A time series with tsibble objects and more text.\n\n```\ny <- tsibble(\n  Year = 2015:2019\n```\n\nAfter the code.\n",
+            md
+        )
     }
 
     @Test

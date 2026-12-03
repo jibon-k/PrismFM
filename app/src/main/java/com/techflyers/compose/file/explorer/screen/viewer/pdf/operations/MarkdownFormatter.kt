@@ -12,7 +12,8 @@ data class PdfTextLine(
     val bold: Boolean = false,
     val top: Float = 0f,
     val bottom: Float = 0f,
-    val left: Float = 0f
+    val left: Float = 0f,
+    val mono: Boolean = false
 )
 
 /**
@@ -27,6 +28,7 @@ object MarkdownFormatter {
     // What CommonMark would read as an ordered-list marker at the start of a paragraph.
     private val listMarkerLookalike = Regex("""^(\d{1,9})([.)])(\s)""")
     private val pageNumberRegex = Regex("""^(page\s*)?\d{1,4}(\s*(of|/)\s*\d{1,4})?$""", RegexOption.IGNORE_CASE)
+    private val multiSpace = Regex(""" {2,}""")
     private val sentenceEnd = Regex("""[.!?:;"”)\]]$""")
 
     fun format(pages: List<List<PdfTextLine>>): String {
@@ -38,6 +40,7 @@ object MarkdownFormatter {
         val out = StringBuilder()
         var paragraph = StringBuilder()
         var inList = false
+        var inCode = false
 
         fun flush() {
             if (paragraph.isNotEmpty()) {
@@ -48,9 +51,26 @@ object MarkdownFormatter {
         }
 
         for ((pageIndex, page) in cleaned.withIndex()) {
+            val pitch = linePitch(page)
             var prev: PdfTextLine? = null
             for (line in page) {
-                val text = line.text.trim()
+                // Monospaced lines are code: kept line by line in a fence, never reflowed or escaped.
+                if (line.mono && line.fontSize > 0f) {
+                    if (!inCode) {
+                        flush()
+                        out.append("```\n")
+                        inCode = true
+                    }
+                    out.append(line.text.trimEnd()).append('\n')
+                    prev = line
+                    continue
+                }
+                if (inCode) {
+                    out.append("```\n\n")
+                    inCode = false
+                }
+                // Inline code in another font leaves double spaces around it.
+                val text = line.text.trim().replace(multiSpace, " ")
                 val level = headingLevels[sizeKey(line.fontSize)]
                 val bullet = bulletRegex.find(text)
                 val numbered = numberedRegex.find(text)
@@ -60,7 +80,7 @@ object MarkdownFormatter {
                         flush()
                         out.append("#".repeat(level)).append(' ').append(text).append("\n\n")
                     }
-                    bullet != null || (numbered != null && startsBlock(prev, line)) -> {
+                    bullet != null || (numbered != null && startsBlock(prev, line, pitch)) -> {
                         // Consecutive items make one tight list.
                         if (inList && paragraph.isNotEmpty()) {
                             out.append(paragraph).append('\n')
@@ -71,7 +91,7 @@ object MarkdownFormatter {
                         paragraph.append(if (bullet != null) "- " + text.substring(bullet.range.last + 1) else text)
                         inList = true
                     }
-                    paragraph.isNotEmpty() && !startsBlock(prev, line) -> {
+                    paragraph.isNotEmpty() && !startsBlock(prev, line, pitch) -> {
                         // List items continue on lines indented under the item text.
                         if (inList && prev != null && line.left < prev.left - 2f && line.fontSize > 0f) {
                             flush()
@@ -96,16 +116,30 @@ object MarkdownFormatter {
             if (paragraph.isNotEmpty() && (sentenceEnd.containsMatchIn(paragraph) || inList)) flush()
         }
         flush()
+        if (inCode) out.append("```\n")
         return out.toString().trimEnd() + "\n"
     }
 
-    /** True if [line] starts a new block: a vertical gap bigger than a normal line spacing, or a font change. */
-    private fun startsBlock(prev: PdfTextLine?, line: PdfTextLine): Boolean {
+    /**
+     * True if [line] starts a new block: baselines further apart than the page's normal line pitch, or a font change.
+     * Baselines are compared because PDF glyph heights are unreliable.
+     */
+    private fun startsBlock(prev: PdfTextLine?, line: PdfTextLine, pitch: Float): Boolean {
         if (prev == null || line.fontSize == 0f || prev.fontSize == 0f) return true
-        val height = (prev.bottom - prev.top).coerceAtLeast(prev.fontSize)
-        val gap = line.top - prev.bottom
-        return gap > height * 0.7f || gap < -height * 2 || sizeKey(line.fontSize) != sizeKey(prev.fontSize) || line.bold != prev.bold
+        val step = line.bottom - prev.bottom
+        // A page made of short paragraphs has no plain line pitch to measure, hence the clamp.
+        val normal = if (pitch > 0f) pitch.coerceIn(prev.fontSize, prev.fontSize * 1.6f) else prev.fontSize * 1.2f
+        return step > normal * 1.3f || step < -normal * 2 || sizeKey(line.fontSize) != sizeKey(prev.fontSize) || line.bold != prev.bold
     }
+
+    /** A typical (low quartile) baseline-to-baseline distance between same-size lines on a page; 0 if there are none. */
+    private fun linePitch(page: List<PdfTextLine>): Float =
+        page.zipWithNext()
+            .filter { (a, b) -> a.fontSize > 0f && sizeKey(a.fontSize) == sizeKey(b.fontSize) }
+            .map { (a, b) -> b.bottom - a.bottom }
+            .filter { it > 0f }
+            .sorted()
+            .let { if (it.isEmpty()) 0f else it[it.size / 4] }
 
     private fun appendJoined(paragraph: StringBuilder, text: String) {
         val last = paragraph.lastOrNull()
