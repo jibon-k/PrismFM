@@ -69,8 +69,8 @@ object MarkdownFormatter {
                     out.append("```\n\n")
                     inCode = false
                 }
-                // Inline code in another font leaves double spaces around it.
-                val text = line.text.trim().replace(multiSpace, " ")
+                // Inline code in another font leaves double spaces (often a space plus a no-break space) around it.
+                val text = line.text.replace('\u00A0', ' ').trim().replace(multiSpace, " ")
                 val level = headingLevels[sizeKey(line.fontSize)]
                 val bullet = bulletRegex.find(text)
                 val numbered = numberedRegex.find(text)

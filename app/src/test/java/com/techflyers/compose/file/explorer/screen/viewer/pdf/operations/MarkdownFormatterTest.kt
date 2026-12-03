@@ -98,7 +98,7 @@ class MarkdownFormatterTest {
         // PDFBox can report near-zero glyph heights, so top == bottom; only baselines tell lines apart.
         fun l(text: String, y: Float, mono: Boolean = false) = PdfTextLine(text, 10f, top = y, bottom = y, mono = mono)
         val md = MarkdownFormatter.format(listOf(listOf(
-            l("A time series with  tsibble  objects", 100f),
+            l("A time series with \u00A0tsibble\u00A0 objects", 100f),
             l("and more text.", 112f),
             l("y <- tsibble(", 136f, mono = true),
             l("  Year = 2015:2019", 148f, mono = true),
