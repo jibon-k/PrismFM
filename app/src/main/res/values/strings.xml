@@ -617,7 +617,7 @@
     <string name="share_files_saved">Files saved successfully</string>
     <string name="share_failed_to_save">Failed to save files</string>
     <string name="share_no_files_found">No shareable files found</string>
-    <string name="share_to_prism">Prism File Explorer +</string>
+    <string name="share_to_prism">Save to Prism</string>
 
     <string name="hide_root_storage">Hide root storage</string>
     <string name="hide_root_storage_desc">Hide the root storage directory from the storage devices list</string>
