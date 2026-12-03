@@ -1,5 +1,8 @@
 package com.techflyers.compose.file.explorer.screen.main.tab.files.ui.dialog
 
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.PdfToMarkdownDialog
+import androidx.compose.material.icons.rounded.Description
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -876,6 +879,33 @@ fun FileOptionsMenuDialog(
                         tab = tab,
                         onDismissRequest = {
                             showMergePdfDialog = false
+                            onDismissRequest()
+                        }
+                    )
+                }
+            }
+
+            if (isSingleFile && targetContentHolder is LocalFileHolder &&
+                targetContentHolder.file.extension.equals("pdf", ignoreCase = true)
+            ) {
+                var showMarkdownDialog by remember { mutableStateOf(false) }
+                FileOption(Icons.Rounded.Description, stringResource(R.string.convert_to_markdown)) {
+                    showMarkdownDialog = true
+                }
+
+                if (showMarkdownDialog) {
+                    PdfToMarkdownDialog(
+                        sourceUri = Uri.fromFile(targetContentHolder.file),
+                        pdfName = targetContentHolder.file.name,
+                        saveFolder = targetContentHolder.file.parentFile,
+                        onSaved = {
+                            showMarkdownDialog = false
+                            tab.unselectAllFiles()
+                            tab.reloadFiles()
+                            onDismissRequest()
+                        },
+                        onDismiss = {
+                            showMarkdownDialog = false
                             onDismissRequest()
                         }
                     )

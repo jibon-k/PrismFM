@@ -1,5 +1,6 @@
 package com.techflyers.compose.file.explorer.screen.viewer.pdf.ui
 
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.PdfToMarkdownDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -195,6 +196,7 @@ fun EnhancedPdfViewerContent(
     var isExitAfterSave by remember { mutableStateOf(false) }
     var showCompressDialog by remember { mutableStateOf(false) }
     var showConvertToImagesDialog by remember { mutableStateOf(false) }
+    var showMarkdownDialog by remember { mutableStateOf(false) }
     var showOrganizeDialog by remember { mutableStateOf(false) }
     var showWatermarkDialog by remember { mutableStateOf(false) }
     var showSignatureDialog by remember { mutableStateOf(false) }
@@ -283,7 +285,7 @@ fun EnhancedPdfViewerContent(
     }
 
     val isAnyDialogOpen = showInfoDialog || showGoToPageDialog || showAiSheet ||
-            showSaveDialog || showCompressDialog || showConvertToImagesDialog ||
+            showSaveDialog || showCompressDialog || showConvertToImagesDialog || showMarkdownDialog ||
             showOrganizeDialog || showWatermarkDialog || showSignatureDialog || isAnnotating || (pendingStamp != null)
 
     // Pre-create working file copy in background for instant edits
@@ -358,6 +360,7 @@ fun EnhancedPdfViewerContent(
             showAiSheet -> showAiSheet = false
             showCompressDialog -> showCompressDialog = false
             showConvertToImagesDialog -> showConvertToImagesDialog = false
+            showMarkdownDialog -> showMarkdownDialog = false
             showOrganizeDialog -> showOrganizeDialog = false
             showWatermarkDialog -> showWatermarkDialog = false
             showSignatureDialog -> showSignatureDialog = false
@@ -629,6 +632,19 @@ fun EnhancedPdfViewerContent(
         )
     }
 
+    if (showMarkdownDialog) {
+        PdfToMarkdownDialog(
+            sourceUri = currentWorkingUri,
+            pdfName = fileName,
+            // "Save here" only when the original sits in a folder Prism can write to.
+            saveFolder = remember(effectiveSourceUri) {
+                DocumentShareHelper.resolveLocalFile(context, effectiveSourceUri)?.parentFile?.takeIf { it.canWrite() }
+            },
+            onSaved = { showMarkdownDialog = false },
+            onDismiss = { showMarkdownDialog = false }
+        )
+    }
+
     if (showOrganizeDialog && workingPdfFile != null) {
         OrganizePagesDialog(
             visible = showOrganizeDialog,
@@ -799,6 +815,9 @@ fun EnhancedPdfViewerContent(
             },
             onConvertToImagesClick = {
                 showConvertToImagesDialog = true
+            },
+            onExportMarkdownClick = {
+                showMarkdownDialog = true
             },
             onOrganizePagesClick = {
                 scope.launch {

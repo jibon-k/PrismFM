@@ -67,6 +67,15 @@
     <string name="recycle_bin_retention_desc">Files older than this retention period will be permanently deleted</string>
     <string name="recycle_bin_retention_days_format">%d days</string>
     <string name="empty_recycle_bin">Empty Recycle Bin</string>
+    <string name="export_to_markdown">Export to Markdown</string>
+    <string name="convert_to_markdown">Convert to Markdown</string>
+    <string name="export_to_markdown_desc">Headings, lists and paragraphs are kept. Tables become plain text and images are left out. Scanned pages are read with text recognition.</string>
+    <string name="save_here">Save here</string>
+    <string name="choose_location">Choose location</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="markdown_saved">Saved %1$s</string>
+    <string name="markdown_export_locked">This PDF is password protected. Open it in the viewer, unlock it, and export from there.</string>
+    <string name="markdown_export_failed">Couldn\'t convert the PDF: %1$s</string>
     <string name="dynamic_color">Dynamic color (Material You)</string>
     <string name="dynamic_color_desc">Use your wallpaper colors. Off uses the Prism blue palette</string>
     <string name="disable_recycle_bin">Disable Recycle Bin</string>

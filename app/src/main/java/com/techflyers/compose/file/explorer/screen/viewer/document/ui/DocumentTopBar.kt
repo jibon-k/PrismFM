@@ -1,5 +1,7 @@
 package com.techflyers.compose.file.explorer.screen.viewer.document.ui
 
+import com.techflyers.compose.file.explorer.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,6 +95,7 @@ fun DocumentTopBar(
     onAddImageClick: (() -> Unit)? = null,
     onCompressClick: (() -> Unit)? = null,
     onConvertToImagesClick: (() -> Unit)? = null,
+    onExportMarkdownClick: (() -> Unit)? = null,
     onOrganizePagesClick: (() -> Unit)? = null,
     onWatermarkClick: (() -> Unit)? = null,
     onInfoClick: () -> Unit,
@@ -334,6 +337,17 @@ fun DocumentTopBar(
                                     showMenu = false
                                     onMenuVisibilityChange?.invoke(false)
                                     onConvertToImagesClick()
+                                }
+                            )
+                        }
+                        if (onExportMarkdownClick != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.export_to_markdown)) },
+                                leadingIcon = { Icon(Icons.Rounded.Description, null) },
+                                onClick = {
+                                    showMenu = false
+                                    onMenuVisibilityChange?.invoke(false)
+                                    onExportMarkdownClick()
                                 }
                             )
                         }

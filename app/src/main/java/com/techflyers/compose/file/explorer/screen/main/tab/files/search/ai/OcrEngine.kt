@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -111,13 +112,21 @@ class MlKitOcrEngine : OcrEngine {
         }
 
     /** OCR one rendered PDF page (at 2× scale, ≈150 DPI, for good OCR quality). */
-    suspend fun recognizePage(page: PdfRenderer.Page): String {
+    suspend fun recognizePage(page: PdfRenderer.Page): String = recognizeRenderedPage(page).text
+
+    /** Like [recognizePage], one string per text block (lines of a block joined with spaces), top to bottom. */
+    suspend fun recognizePageBlocks(page: PdfRenderer.Page): List<String> =
+        recognizeRenderedPage(page).textBlocks
+            .sortedBy { it.boundingBox?.top ?: 0 }
+            .map { block -> block.lines.joinToString(" ") { it.text } }
+
+    private suspend fun recognizeRenderedPage(page: PdfRenderer.Page): Text {
         val bitmap = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
         try {
             // Fill white background so ML Kit sees text correctly
             bitmap.eraseColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            return recognizeText(InputImage.fromBitmap(bitmap, 0))
+            return recognize(InputImage.fromBitmap(bitmap, 0))
         } finally {
             bitmap.recycle()
         }
@@ -126,10 +135,12 @@ class MlKitOcrEngine : OcrEngine {
     /**
      * Suspend wrapper around ML Kit's callback-based [TextRecognizer.process].
      */
-    private suspend fun recognizeText(inputImage: InputImage): String =
+    private suspend fun recognizeText(inputImage: InputImage): String = recognize(inputImage).text
+
+    private suspend fun recognize(inputImage: InputImage): Text =
         suspendCancellableCoroutine { cont ->
             getRecognizer().process(inputImage)
-                .addOnSuccessListener { result -> cont.resume(result.text) }
+                .addOnSuccessListener { result -> cont.resume(result) }
                 .addOnFailureListener { e -> cont.resumeWithException(e) }
         }
 
