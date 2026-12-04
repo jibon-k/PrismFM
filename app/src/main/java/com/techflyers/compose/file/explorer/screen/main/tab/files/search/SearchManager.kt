@@ -492,10 +492,11 @@ class SearchManager {
 
         if (!searchOptions.matchesFilter(item)) return
 
+        var nameResult: SearchResult? = null
         if (searchOptions.searchByExtension && searchQuery.isNotEmpty()) {
             val extension = item.extension
             if (extension.isNotEmpty() && matchesQuery(extension, searchPattern)) {
-                addSearchResult(
+                nameResult = (
                     SearchResult(
                         file = item,
                         matchType = SearchResult.MatchType.EXTENSION
@@ -504,7 +505,7 @@ class SearchManager {
             }
         } else {
             if (matchesQuery(item.displayName, searchPattern)) {
-                addSearchResult(
+                nameResult = (
                     SearchResult(
                         file = item,
                         matchType = SearchResult.MatchType.FILENAME
@@ -513,7 +514,7 @@ class SearchManager {
             } else if (item is LocalFileHolder && (item.isApk() || item.isApkBundle())) {
                 val apkInfo = item.getApkPackageInfo()
                 if (apkInfo != null && (matchesQuery(apkInfo.first, searchPattern) || matchesQuery(apkInfo.second, searchPattern))) {
-                    addSearchResult(
+                    nameResult = (
                         SearchResult(
                             file = item,
                             matchType = SearchResult.MatchType.FILENAME,
@@ -531,7 +532,11 @@ class SearchManager {
                 searchInDocumentContent(item, searchPattern)
             }
         }
+        // A file whose content matched is already listed, with its matching lines: don't list it twice.
+        if (nameResult != null && contentResultKey(item) !in seenResultKeys) addSearchResult(nameResult)
     }
+
+    private fun contentResultKey(file: ContentHolder) = "${file.uniquePath}|${SearchResult.MatchType.CONTENT}"
 
     private suspend fun searchInDocumentContent(
         file: LocalFileHolder,
