@@ -83,6 +83,7 @@ object PdfToMarkdown {
         private val lines = ArrayList<PdfTextLine>()
         private val text = StringBuilder()
         private val positions = ArrayList<TextPosition>()
+        private var separatorPending = false
 
         init {
             sortByPosition = true
@@ -97,12 +98,21 @@ object PdfToMarkdown {
         }
 
         override fun writeString(string: String, textPositions: MutableList<TextPosition>) {
+            if (separatorPending) {
+                separatorPending = false
+                val last = positions.lastOrNull()
+                val next = textPositions.firstOrNull()
+                // A gap much wider than a word space is a column break; the formatter turns those into tables.
+                val columnGap = last != null && next != null &&
+                    next.xDirAdj - (last.xDirAdj + last.widthDirAdj) > size(last) * 1.5f
+                text.append(if (columnGap) '\t' else ' ')
+            }
             text.append(string)
             positions += textPositions
         }
 
         override fun writeWordSeparator() {
-            text.append(' ')
+            separatorPending = true
         }
 
         override fun writeLineSeparator() = emitLine()
@@ -123,6 +133,7 @@ object PdfToMarkdown {
             }
             text.setLength(0)
             positions.clear()
+            separatorPending = false
         }
 
         private fun size(tp: TextPosition): Float {

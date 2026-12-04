@@ -111,6 +111,22 @@ class MarkdownFormatterTest {
     }
 
     @Test
+    fun columnRowsBecomeATableAndALoneGapIsText() {
+        val md = MarkdownFormatter.format(listOf(page {
+            line("Contents\t3")
+            line("Intro.", gapBefore = 10f)
+            line("Year\tObservation", gapBefore = 10f)
+            line("2015\t123")
+            line("2016\t39|x")
+            line("After the table.", gapBefore = 10f)
+        }))
+        assertEquals(
+            "Contents 3\n\nIntro.\n\n| Year | Observation |\n| --- | --- |\n| 2015 | 123 |\n| 2016 | 39\\|x |\n\nAfter the table.\n",
+            md
+        )
+    }
+
+    @Test
     fun ocrBlocksBecomeParagraphs() {
         val md = MarkdownFormatter.format(listOf(listOf(PdfTextLine("First block."), PdfTextLine("Second block."))))
         assertEquals("First block.\n\nSecond block.\n", md)

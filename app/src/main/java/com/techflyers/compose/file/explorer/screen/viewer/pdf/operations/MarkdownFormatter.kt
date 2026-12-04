@@ -4,6 +4,7 @@ import kotlin.math.roundToInt
 
 /**
  * One line of PDF text with what the PDF says about its look. Positions are in page points from the top.
+ * A tab in [text] marks a wide horizontal gap: a column break in a table.
  * [fontSize] is 0 for OCR'd text, which has no font information; each OCR'd line is a whole text block.
  */
 data class PdfTextLine(
@@ -41,6 +42,19 @@ object MarkdownFormatter {
         var paragraph = StringBuilder()
         var inList = false
         var inCode = false
+        val table = ArrayList<List<String>>()
+
+        fun closeTable() {
+            if (table.isEmpty()) return
+            val columns = table.maxOf { it.size }
+            fun row(cells: List<String>) = (cells + List(columns - cells.size) { "" })
+                .joinToString(" | ", "| ", " |") { it.replace("|", "\\|") }
+            out.append(row(table.first())).append('\n')
+            out.append(List(columns) { "---" }.joinToString(" | ", "| ", " |")).append('\n')
+            table.drop(1).forEach { out.append(row(it)).append('\n') }
+            out.append('\n')
+            table.clear()
+        }
 
         fun flush() {
             if (paragraph.isNotEmpty()) {
@@ -53,7 +67,20 @@ object MarkdownFormatter {
         for ((pageIndex, page) in cleaned.withIndex()) {
             val pitch = linePitch(page)
             var prev: PdfTextLine? = null
-            for (line in page) {
+            fun hasColumns(index: Int) = page.getOrNull(index)?.let { '\t' in it.text && !it.mono } == true
+            for ((index, line) in page.withIndex()) {
+                // Two or more lines in a row with column gaps are a table; a lone one is ordinary text.
+                if (hasColumns(index) && (hasColumns(index - 1) || hasColumns(index + 1))) {
+                    if (inCode) {
+                        out.append("```\n\n")
+                        inCode = false
+                    }
+                    flush()
+                    table += line.text.split('\t').map { it.replace('\u00A0', ' ').trim().replace(multiSpace, " ") }
+                    prev = line
+                    continue
+                }
+                closeTable()
                 // Monospaced lines are code: kept line by line in a fence, never reflowed or escaped.
                 if (line.mono && line.fontSize > 0f) {
                     if (!inCode) {
@@ -61,7 +88,7 @@ object MarkdownFormatter {
                         out.append("```\n")
                         inCode = true
                     }
-                    out.append(line.text.trimEnd()).append('\n')
+                    out.append(line.text.replace("\t", "    ").trimEnd()).append('\n')
                     prev = line
                     continue
                 }
@@ -70,7 +97,7 @@ object MarkdownFormatter {
                     inCode = false
                 }
                 // Inline code in another font leaves double spaces (often a space plus a no-break space) around it.
-                val text = line.text.replace('\u00A0', ' ').trim().replace(multiSpace, " ")
+                val text = line.text.replace('\u00A0', ' ').replace('\t', ' ').trim().replace(multiSpace, " ")
                 val level = headingLevels[sizeKey(line.fontSize)]
                 val bullet = bulletRegex.find(text)
                 val numbered = numberedRegex.find(text)
@@ -115,6 +142,7 @@ object MarkdownFormatter {
             // Keep a paragraph open across the page break; [continues] above decides whether it joins.
             if (paragraph.isNotEmpty() && (sentenceEnd.containsMatchIn(paragraph) || inList)) flush()
         }
+        closeTable()
         flush()
         if (inCode) out.append("```\n")
         return out.toString().trimEnd() + "\n"
