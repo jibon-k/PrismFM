@@ -103,9 +103,9 @@ object PdfToMarkdown {
                 separatorPending = false
                 val last = positions.lastOrNull()
                 val next = textPositions.firstOrNull()
-                // A gap much wider than a word space is a column break; the formatter turns those into tables.
+                // A gap over 0.8 em is a column break (word spaces are about 0.25 em, table cells can sit under 1 em apart); the formatter turns runs of them into tables.
                 val columnGap = last != null && next != null &&
-                    next.xDirAdj - (last.xDirAdj + last.widthDirAdj) > size(last) * 1.5f
+                    next.xDirAdj - (last.xDirAdj + last.widthDirAdj) > size(last) * 0.8f
                 if (columnGap) cellEdges += listOf(last!!.xDirAdj + last.widthDirAdj, next!!.xDirAdj)
                 text.append(if (columnGap) '\t' else ' ')
             }
