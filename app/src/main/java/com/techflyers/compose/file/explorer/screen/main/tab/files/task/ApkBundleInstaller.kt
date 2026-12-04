@@ -261,9 +261,9 @@ object ApkBundleInstaller {
                 context.startActivity(permIntent)
                 installState = InstallState.FAILED
                 installPhase = "Permission required"
-                installStatus = "Please allow 'Install unknown apps' for Prism File Explorer and tap Install again."
+                installStatus = "Please allow 'Install unknown apps' for PrismFM and tap Install again."
                 installDetail = ""
-                globalClass.showMsg("Please allow installing unknown apps for Prism File Explorer")
+                globalClass.showMsg("Please allow installing unknown apps for PrismFM")
             } catch (e: Exception) {
                 logger.logError(e)
             }
@@ -508,7 +508,7 @@ object ApkBundleInstaller {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(permIntent)
-                globalClass.showMsg("Please allow installing unknown apps for Prism File Explorer")
+                globalClass.showMsg("Please allow installing unknown apps for PrismFM")
             } catch (e: Exception) {
                 logger.logError(e)
             }

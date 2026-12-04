@@ -1,8 +1,10 @@
 <div align="center">
 
-<img src="assets/app_icon.png" width="120" alt="Prism File Explorer + logo"/>
+<img src="assets/app_icon.png" width="120" alt="PrismFM logo"/>
 
-# Prism File Explorer +
+# PrismFM
+
+A fork of [Prism File Explorer +](https://github.com/techflyers/Prism-File-Explorer) by techflyers, based on its version 2.6. [What it changes ↓](#-what-this-fork-changes-compared-to-techflyers)
 
 ### The file manager that does the work of ten apps.
 
@@ -11,11 +13,11 @@ Browse, read, edit, share, lock and automate your files — all in one free, ope
 [![Platform](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
 [![Built with](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/compose)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/techflyers/Prism-File-Explorer?label=Release)](https://github.com/techflyers/Prism-File-Explorer/releases)
-[![Stars](https://img.shields.io/github/stars/techflyers/Prism-File-Explorer?style=flat&logo=github)](https://github.com/techflyers/Prism-File-Explorer/stargazers)
-[![Forks](https://img.shields.io/github/forks/techflyers/Prism-File-Explorer?style=flat&logo=github)](https://github.com/techflyers/Prism-File-Explorer/network/members)
-[![Last commit](https://img.shields.io/github/last-commit/techflyers/Prism-File-Explorer)](https://github.com/techflyers/Prism-File-Explorer/commits/master)
-[![Pre-release build](https://img.shields.io/github/actions/workflow/status/techflyers/Prism-File-Explorer/android.yml?branch=master&label=Pre-release%20build&logo=githubactions&logoColor=white)](https://github.com/techflyers/Prism-File-Explorer/actions/workflows/android.yml)
+[![Release](https://img.shields.io/github/v/release/jibon-k/PrismFM?label=Release)](https://github.com/jibon-k/PrismFM/releases)
+[![Stars](https://img.shields.io/github/stars/jibon-k/PrismFM?style=flat&logo=github)](https://github.com/jibon-k/PrismFM/stargazers)
+[![Forks](https://img.shields.io/github/forks/jibon-k/PrismFM?style=flat&logo=github)](https://github.com/jibon-k/PrismFM/network/members)
+[![Last commit](https://img.shields.io/github/last-commit/jibon-k/PrismFM)](https://github.com/jibon-k/PrismFM/commits/master)
+[![Pre-release build](https://img.shields.io/github/actions/workflow/status/jibon-k/PrismFM/android.yml?branch=master&label=Pre-release%20build&logo=githubactions&logoColor=white)](https://github.com/jibon-k/PrismFM/actions/workflows/android.yml)
 
 [**Download**](#-download) · [**Screenshots**](#-screenshots) · [**Features**](#-everything-it-can-do) · [**FAQ**](#-faq) · [**Build it**](#-build-it-yourself) · [**Contribute**](#-contribute)
 
@@ -23,9 +25,9 @@ Browse, read, edit, share, lock and automate your files — all in one free, ope
 
 ---
 
-## ✨ Why Prism +?
+## ✨ Why PrismFM?
 
-Most file managers copy, paste and delete. **Prism + does that too — then keeps going.**
+Most file managers copy, paste and delete. **PrismFM does that too — then keeps going.**
 
 | | |
 |---|---|
@@ -36,20 +38,20 @@ Most file managers copy, paste and delete. **Prism + does that too — then keep
 | 🧠 **Searches smartly** | Find files by *meaning*, or by the text inside photos and scanned PDFs. All on your phone. |
 | 🎨 **Looks great** | Material 3 design, light and dark themes, tabs, and a fast Compose interface. |
 
-> **Prism +** is an extended version of [Prism File Explorer](https://github.com/Raival-e/Prism-File-Explorer) by Raival-e. It adds **74 new features** and **12 big upgrades**. [See the full list ↓](#-whats-new-compared-to-the-original)
+> **Prism File Explorer +**, which PrismFM is forked from, is an extended version of [Prism File Explorer](https://github.com/Raival-e/Prism-File-Explorer) by Raival-e. It adds **74 new features** and **12 big upgrades**. [See the full list ↓](#-whats-new-compared-to-the-original)
 
 ---
 
 ## 📥 Download
 
-[![Download APK](https://img.shields.io/badge/Download-Latest%20Release-black?style=for-the-badge&logo=github)](https://github.com/techflyers/Prism-File-Explorer/releases)
-[![Pre-release APK](https://img.shields.io/badge/Download-Pre--release%20APK-orange?style=for-the-badge&logo=githubactions&logoColor=white)](https://nightly.link/techflyers/Prism-File-Explorer/workflows/android/master/prism-universal-pre-release.zip)
+[![Download APK](https://img.shields.io/badge/Download-Latest%20Release-black?style=for-the-badge&logo=github)](https://github.com/jibon-k/PrismFM/releases)
+[![Pre-release APK](https://img.shields.io/badge/Download-Pre--release%20APK-orange?style=for-the-badge&logo=githubactions&logoColor=white)](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-universal-pre-release.zip)
 
 **Which one should I pick?**
 
 | | 🟢 Stable release | 🟠 Pre-release (newest build) |
 |---|---|---|
-| **Where from** | [GitHub Releases](https://github.com/techflyers/Prism-File-Explorer/releases) | Built automatically from the latest `master` code |
+| **Where from** | [GitHub Releases](https://github.com/jibon-k/PrismFM/releases) | Built automatically from the latest `master` code |
 | **Best for** | Everyday use | Trying new features early |
 | **Bugs** | Fewer | More likely |
 | **Install** | Replaces or updates your current app | Installs **next to** the stable app  |
@@ -70,13 +72,13 @@ Most file managers copy, paste and delete. **Prism + does that too — then keep
 
 | Link | What it does |
 |---|---|
-| [Direct download (ZIP)](https://nightly.link/techflyers/Prism-File-Explorer/workflows/android/master/prism-universal-pre-release.zip) | Always gives you the newest successful build. |
-| [Download page](https://nightly.link/techflyers/Prism-File-Explorer/workflows/android/master/prism-universal-pre-release) | Shows the build details before you download. |
-| [Build history](https://github.com/techflyers/Prism-File-Explorer/actions/workflows/android.yml) | See every build and whether it passed. |
+| [Direct download (ZIP)](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-universal-pre-release.zip) | Always gives you the newest successful build. |
+| [Download page](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-universal-pre-release) | Shows the build details before you download. |
+| [Build history](https://github.com/jibon-k/PrismFM/actions/workflows/android.yml) | See every build and whether it passed. |
 
 - A new build starts when app code is pushed to `master`. The first link always points to the latest one that **passed**.
 - GitHub deletes old build files after a set time (90 days by default). The link keeps working as long as a recent build exists.
-- Pre-release builds come from the [techflyers](https://github.com/techflyers/Prism-File-Explorer) repository. Your stable app and its data are not touched.
+- Pre-release builds come from the [jibon-k](https://github.com/jibon-k/PrismFM) repository. Your stable app and its data are not touched.
 
 </details>
 
@@ -306,7 +308,7 @@ Compared with [Raival-e/Prism-File-Explorer](https://github.com/Raival-e/Prism-F
 
 ## 🍴 What this fork changes compared to techflyers
 
-This fork ([jibon-k/Prism-File-Explorer](https://github.com/jibon-k/Prism-File-Explorer)) is based on [techflyers/Prism-File-Explorer](https://github.com/techflyers/Prism-File-Explorer). It adds the following:
+This fork ([jibon-k/PrismFM](https://github.com/jibon-k/PrismFM)) is based on [techflyers/Prism-File-Explorer](https://github.com/techflyers/Prism-File-Explorer). It adds the following:
 
 **New features**
 - **PDF to Markdown.** Export from the PDF viewer's menu or a PDF's file menu. Headings, lists, paragraphs, code blocks and tables are kept, and scanned pages are read with OCR.
@@ -440,8 +442,8 @@ English, Spanish, French, Persian, Polish, Portuguese (Brazil), Russian, Turkish
 
 ```bash
 # 1. Get the code
-git clone https://github.com/techflyers/Prism-File-Explorer.git
-cd Prism-File-Explorer
+git clone https://github.com/jibon-k/PrismFM.git
+cd PrismFM
 
 # 2. Build a debug APK
 ./gradlew assembleDebug
@@ -491,7 +493,7 @@ Without them, release builds use the debug key.
 <br/>
 
 ```
-Prism-File-Explorer/
+PrismFM/
 ├── app/                 Main app (screens, viewers, tools, servers)
 ├── terminal-emulator/   Terminal engine
 ├── terminal-view/       Terminal screen
@@ -516,14 +518,15 @@ Bug reports, ideas and pull requests are welcome.
 4. **Push**: `git push origin feature/my-idea`
 5. **Open** a Pull Request
 
-Please follow Kotlin coding conventions and write clear commit messages. Found a bug? [Open an issue](https://github.com/techflyers/Prism-File-Explorer/issues).
+Please follow Kotlin coding conventions and write clear commit messages. Found a bug? [Open an issue](https://github.com/jibon-k/PrismFM/issues).
 
 ---
 
 ## 🙏 Credits
 
-Prism + stands on the shoulders of great open-source work:
+PrismFM stands on the shoulders of great open-source work:
 
+- **[techflyers](https://github.com/techflyers/Prism-File-Explorer)** — Prism File Explorer +, which this app is forked from.
 - **[Raival-e](https://github.com/Raival-e/Prism-File-Explorer)** — created the original Prism File Explorer.
 - **[NFile](https://github.com/Senzme/NFile)** — inspiration for the Private Wallet, FTP server and Web sharing.
 - **[Xed-Editor](https://github.com/Xed-Editor/Xed-Editor)** — terminal and Ubuntu packages.
@@ -538,8 +541,9 @@ Prism + stands on the shoulders of great open-source work:
 Licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for the full text.
 
 ```
-Prism File Explorer + — a feature-rich Android file manager
+PrismFM — a feature-rich Android file manager
 Copyright (C) 2024 techflyers and contributors
+Modified 2026 by jibon-k
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -549,8 +553,8 @@ the Free Software Foundation, either version 3 of the License, or
 
 <div align="center">
 
-### ⭐ If Prism + helps you, please give it a star!
+### ⭐ If PrismFM helps you, please give it a star!
 
-[![Star History](https://img.shields.io/github/stars/techflyers/Prism-File-Explorer?style=social)](https://github.com/techflyers/Prism-File-Explorer/stargazers)
+[![Star History](https://img.shields.io/github/stars/jibon-k/PrismFM?style=social)](https://github.com/jibon-k/PrismFM/stargazers)
 
 </div>

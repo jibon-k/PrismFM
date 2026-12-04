@@ -18,6 +18,7 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import com.techflyers.compose.file.explorer.App.Companion.globalClass
 import com.techflyers.compose.file.explorer.R
 import com.techflyers.compose.file.explorer.common.MimeTypeDetector
 import com.techflyers.compose.file.explorer.screen.main.tab.files.service.remote.NetworkConnectionModel
@@ -32,7 +33,7 @@ import java.io.IOException
 class PrismDocumentsProvider : DocumentsProvider() {
 
     companion object {
-        const val AUTHORITY = "com.techflyers.compose.file.explorer.documents"
+        val AUTHORITY get() = "${globalClass.packageName}.documents"
         private const val REMOTE_PREFIX = "remote:"
 
         private val DEFAULT_ROOT_PROJECTION = arrayOf(

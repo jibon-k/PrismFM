@@ -93,7 +93,7 @@ object SafStorageManager {
      * via `java.io.File` without SAF.
      */
     fun isAppPrivateExternalPath(path: String): Boolean {
-        val pkg = runCatching { globalClass.packageName }.getOrDefault("com.techflyers.compose.file.explorer")
+        val pkg = runCatching { globalClass.packageName }.getOrDefault("com.jibon.prismfm")
         val normalized = normalizePath(path)
         return normalized.contains("/Android/data/$pkg") ||
                 normalized.contains("/Android/obb/$pkg") ||

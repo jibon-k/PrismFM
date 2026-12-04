@@ -429,7 +429,7 @@ private fun rememberSlides(): List<OnboardingSlide> {
                 icon = Icons.Outlined.FolderOpen,
                 accentStart = primary,
                 accentEnd = secondary,
-                title = "Welcome to Prism File Explorer +",
+                title = "Welcome to PrismFM",
                 body = "A modern, feature-rich file manager built entirely with Kotlin and Jetpack Compose. " +
                         "Explore, manage, and share your files beautifully."
             ),

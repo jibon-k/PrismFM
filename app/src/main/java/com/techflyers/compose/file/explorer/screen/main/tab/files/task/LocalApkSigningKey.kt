@@ -85,7 +85,7 @@ object LocalApkSigningKey {
         keyPairGenerator.initialize(2048, SecureRandom())
         val keyPair = keyPairGenerator.generateKeyPair()
 
-        val issuer = X500Name("CN=Prism APK Merge, O=Prism File Explorer +")
+        val issuer = X500Name("CN=Prism APK Merge, O=PrismFM")
         val serial = BigInteger(64, SecureRandom())
         val notBefore = Date(System.currentTimeMillis() - 24 * 60 * 60 * 1000L) // Yesterday
         val notAfter = Date(System.currentTimeMillis() + 30L * 365 * 24 * 60 * 60 * 1000L) // ~30 years

@@ -824,7 +824,7 @@ private fun generatePrintHtml(
                     $bodyHtml
                 </div>
                 <div class="doc-footer">
-                    <span>Prism File Explorer +</span>
+                    <span>PrismFM</span>
                     <span>Document View</span>
                 </div>
             </div>

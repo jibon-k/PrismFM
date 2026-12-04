@@ -15,11 +15,11 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "com.techflyers.compose.file.explorer"
+        applicationId = "com.jibon.prismfm"
         minSdk = 30
         targetSdk = 36
         versionCode = 18
-        versionName = "2.6"
+        versionName = "1.0.0"
     }
 
     dependenciesInfo {

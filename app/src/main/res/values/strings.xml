@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Prism File Explorer +</string>
+    <string name="app_name">PrismFM</string>
     <string name="title_activity_comic_viewer">Comic Viewer</string>
     <string name="title_activity_epub_viewer">E-Book Reader</string>
     <string name="title_activity_djvu_viewer">DjVu Viewer</string>
@@ -7,7 +7,7 @@
     <string name="internal_storage">Internal Storage</string>
     <string name="storage_permission_required">Storage access permission is required</string>
     <string name="title_activity_text_editor">TextEditorActivity</string>
-    <string name="main_activity_title">Prism File Explorer +</string>
+    <string name="main_activity_title">PrismFM</string>
     <string name="jump_to_path">Jump to path</string>
     <string name="destination_path">Destination path</string>
     <string name="open">Open</string>
@@ -906,4 +906,5 @@
     <string name="sheet_more_colors">More colours…</string>
     <string name="qs_tile_ftp">FTP server</string>
     <string name="qs_tile_web_share">Web share</string>
+    <string name="fork_credit">A fork of Prism File Explorer + by techflyers</string>
 </resources>

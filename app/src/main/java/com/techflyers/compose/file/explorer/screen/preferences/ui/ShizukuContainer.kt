@@ -199,7 +199,7 @@ fun ShizukuContainer() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Both Shizuku and Shevery allow Prism File Explorer to access restricted system folders (such as /Android/data and /Android/obb) on Android 11+ without rooting your device, using Wireless Debugging (ADB).",
+                        text = "Both Shizuku and Shevery allow PrismFM to access restricted system folders (such as /Android/data and /Android/obb) on Android 11+ without rooting your device, using Wireless Debugging (ADB).",
                         style = MaterialTheme.typography.bodyMedium
                     )
 

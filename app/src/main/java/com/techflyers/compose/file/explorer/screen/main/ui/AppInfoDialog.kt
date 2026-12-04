@@ -209,6 +209,13 @@ fun AppInfoDialog(
                                 )
                             }
 
+                            Text(
+                                text = stringResource(R.string.fork_credit),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+
                             // Version badge with update animation
                             AnimatedVisibility(
                                 visible = animateContent,
@@ -270,7 +277,7 @@ fun AppInfoDialog(
                                             context.startActivity(
                                                 Intent(
                                                     Intent.ACTION_VIEW,
-                                                    "https://github.com/techflyers/Prism-File-Explorer".toUri()
+                                                    "https://github.com/jibon-k/PrismFM".toUri()
                                                 )
                                             )
                                         }
