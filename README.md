@@ -55,11 +55,11 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
 | **Best for** | Everyday use | Trying new features early |
 | **Bugs** | Fewer | More likely |
 | **Install** | Replaces or updates your current app | Installs **next to** the stable app  |
-| **File** | APK for your CPU, or a universal APK | A ZIP that holds one universal APK |
+| **File** | One APK for 64-bit ARM phones (`arm64-v8a`) | A ZIP that holds one universal APK |
 
 **Quick install**
 
-1. Download the APK from **Releases**. Pick `arm64-v8a` for most modern phones, or the *universal* APK if you are not sure.
+1. Download the APK from **Releases**. It runs on 64-bit ARM phones, which is nearly every phone from the last few years. For other phones, use the pre-release APK.
 2. *Want the newest build instead?* Tap **Pre-release APK**, unzip the file, and open the APK inside.
 3. Open the APK and allow *"Install from this source"* if Android asks.
 4. Start the app and allow file access when asked. The first-run screen explains why.
@@ -78,7 +78,7 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
 
 - A new build starts when app code is pushed to `master`. The first link always points to the latest one that **passed**.
 - GitHub deletes old build files after a set time (90 days by default). The link keeps working as long as a recent build exists.
-- Pre-release builds come from the [jibon-k](https://github.com/jibon-k/PrismFM) repository. Your stable app and its data are not touched.
+- Pre-release builds install as a separate app, so your stable app and its data are not touched.
 
 </details>
 
@@ -133,7 +133,7 @@ Tap a section to open it.
 </details>
 
 <details>
-<summary><b>📄 PDF toolkit (10 features)</b></summary>
+<summary><b>📄 PDF toolkit (9 features)</b></summary>
 <br/>
 
 | Feature | What you get |
@@ -146,6 +146,7 @@ Tap a section to open it.
 | **PDF → images** | Turn pages into pictures. |
 | **Images → PDF** | Turn pictures into one PDF. |
 | **Merge PDFs** | Join many PDFs into one. |
+| **PDF → Markdown** | Export a PDF as Markdown, with headings, lists, code and tables. |
 
 </details>
 
@@ -256,9 +257,9 @@ Tap a section to open it.
 
 | Feature | What you get |
 |---|---|
-| **Storage provider** | Prism shows up in other apps' file pickers. |
-| **File picker** | Other apps can use Prism to pick files and folders. |
-| **Save to Prism** | Share anything from another app straight into a Prism folder. |
+| **Storage provider** | PrismFM shows up in other apps' file pickers. |
+| **File picker** | Other apps can use PrismFM to pick files and folders. |
+| **Save to Prism** | Share anything from another app, then pick a folder and a name for it. |
 | **Share folders as ZIP** | Send a whole folder as one compressed file. |
 | **Split APK installer** | Install `.apks`, `.xapk` and `.apkm` bundles. |
 | **Remember "Open with"** | Pick an app once. Review or clear your defaults anytime. |
@@ -289,7 +290,7 @@ Tap a section to open it.
 
 Compared with [Raival-e/Prism-File-Explorer](https://github.com/Raival-e/Prism-File-Explorer) (v1.3.2):
 
-| | Original v1.3.2 | **Prism + v2.5** |
+| | Original v1.3.2 | **Prism File Explorer + v2.5** |
 |---|:---:|:---:|
 | New features | — | **74** |
 | Big upgrades | — | **12** |
@@ -346,6 +347,8 @@ This fork ([jibon-k/PrismFM](https://github.com/jibon-k/PrismFM)) is based on [t
 - Many more.
 
 **Under the hood**
+- Its own app id (`com.jibon.prismfm`), so it installs **next to** Prism File Explorer + instead of replacing it. Settings and data are not shared.
+- Its own version numbers, starting at 1.0.0.
 - Needs **Android 11 or newer**; the original needs Android 8.
 - Kotlin 2.5, AGP 9.5 and Gradle 9.9.
 - kotlinx.serialization replaces Gson, smbj replaces jcifs-ng, commonmark replaces Markwon, and Apache POI is removed.
@@ -407,13 +410,13 @@ Only features you choose to use: Web share and its public link, FTP/SFTP/WebDAV/
 <details>
 <summary><b>How safe is the Private Wallet?</b></summary>
 <br/>
-It locks files behind a PIN and scrambles their contents so casual snoops cannot read them. It is <b>not</b> full military-grade encryption. For serious secrets, use <b>Folder lock</b> on large folders (AES-256) or an <b>AES-256 encrypted ZIP</b>.
+It locks files behind a PIN and encrypts them with AES. Your files are only as safe as your PIN, so pick one that is hard to guess. Keep a backup elsewhere: if you forget the PIN or uninstall the app, the files cannot be recovered.
 </details>
 
 <details>
 <summary><b>Is the public Web share link private?</b></summary>
 <br/>
-Treat it like an open door. The link has no password, so anyone who has it can open the shared folder. Share only what you want to share, and tap <b>Stop Tunnel</b> when you finish.
+Only people with the access key can open it. The key is in the link and QR code the app shows, so anyone you send them to gets in. Share only what you want to share, and tap <b>Stop Tunnel</b> when you finish.
 </details>
 
 <details>
@@ -438,7 +441,7 @@ English, Spanish, French, Persian, Polish, Portuguese (Brazil), Russian, Turkish
 
 ## 🔨 Build it yourself
 
-**You need:** JDK 21, Android SDK 36, NDK `28.2.13676358` and Git.
+**You need:** JDK 21, Android SDK 37, NDK `28.2.13676358` and Git.
 
 ```bash
 # 1. Get the code
@@ -467,6 +470,8 @@ signing.keyPassword=...
 ```
 
 Without them, release builds use the debug key.
+
+**Publishing a release:** raise `versionName` and `versionCode` in `app/build.gradle.kts`, then push a tag such as `v1.0.1`. GitHub Actions builds a signed arm64 APK and publishes it. It needs the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
 ---
 
