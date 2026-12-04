@@ -152,22 +152,28 @@ private fun MarkdownViewerScreen(
 
     val fileName = remember { filePath.substringAfterLast('/') }
 
-    // Load / reload content on resume
+    // Load the source on the first resume; reload after editing in TextEditorActivity
+    var sourceLoaded by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch(Dispatchers.IO) {
             try {
                 val file = File(filePath)
                 val tempFile = File(context.cacheDir, fileName.ifEmpty { "temp.md" })
+                // A cache copy left from an earlier document of the same name is not this source
+                if (!sourceLoaded && !file.exists()) tempFile.delete()
                 val targetFile = if (file.exists()) file else if (tempFile.exists()) tempFile else null
                 val newText = when {
-                    targetFile != null && targetFile.exists() -> targetFile.readText()
+                    targetFile != null -> targetFile.readText()
                     else -> context.contentResolver.openInputStream(instance.uri)?.use { stream ->
                         stream.bufferedReader().readText()
                     }
                 }
+                val firstLoad = !sourceLoaded
+                sourceLoaded = true
                 if (newText != null && newText != sourceContent) {
                     withContext(Dispatchers.Main) { sourceContent = newText }
-                    if (instance.uri.scheme == "content") {
+                    // Write back only an edited cache copy, never text just read from the document itself
+                    if (!firstLoad && targetFile == tempFile && instance.uri.scheme == "content") {
                         try {
                             context.contentResolver.openOutputStream(instance.uri, "wt")?.use { out ->
                                 out.write(newText.toByteArray())
