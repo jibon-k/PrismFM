@@ -4,7 +4,7 @@ import kotlin.math.roundToInt
 
 /**
  * One line of PDF text with what the PDF says about its look. Positions are in page points from the top.
- * A tab in [text] marks a wide horizontal gap: a column break in a table.
+ * A tab in [text] marks a wide horizontal gap: a column break in a table; [cellCenters] has each cell's middle x.
  * [fontSize] is 0 for OCR'd text, which has no font information; each OCR'd line is a whole text block.
  */
 data class PdfTextLine(
@@ -14,7 +14,8 @@ data class PdfTextLine(
     val top: Float = 0f,
     val bottom: Float = 0f,
     val left: Float = 0f,
-    val mono: Boolean = false
+    val mono: Boolean = false,
+    val cellCenters: List<Float> = emptyList()
 )
 
 /**
@@ -42,16 +43,18 @@ object MarkdownFormatter {
         var paragraph = StringBuilder()
         var inList = false
         var inCode = false
-        val table = ArrayList<List<String>>()
+        val table = ArrayList<Pair<List<String>, List<Float>>>()
 
         fun closeTable() {
             if (table.isEmpty()) return
-            val columns = table.maxOf { it.size }
-            fun row(cells: List<String>) = (cells + List(columns - cells.size) { "" })
+            val anchors = table.maxBy { it.first.size }.second
+            val columns = table.maxOf { it.first.size }
+            fun row(cells: List<String>, centers: List<Float>) = placeCells(cells, centers, anchors, columns)
                 .joinToString(" | ", "| ", " |") { it.replace("|", "\\|") }
-            out.append(row(table.first())).append('\n')
-            out.append(List(columns) { "---" }.joinToString(" | ", "| ", " |")).append('\n')
-            table.drop(1).forEach { out.append(row(it)).append('\n') }
+            table.forEachIndexed { i, (cells, centers) ->
+                out.append(row(cells, centers)).append('\n')
+                if (i == 0) out.append(List(columns) { "---" }.joinToString(" | ", "| ", " |")).append('\n')
+            }
             out.append('\n')
             table.clear()
         }
@@ -76,7 +79,7 @@ object MarkdownFormatter {
                         inCode = false
                     }
                     flush()
-                    table += line.text.split('\t').map { it.replace('\u00A0', ' ').trim().replace(multiSpace, " ") }
+                    table += line.text.split('\t').map { it.replace('\u00A0', ' ').trim().replace(multiSpace, " ") } to line.cellCenters
                     prev = line
                     continue
                 }
@@ -146,6 +149,26 @@ object MarkdownFormatter {
         flush()
         if (inCode) out.append("```\n")
         return out.toString().trimEnd() + "\n"
+    }
+
+    /**
+     * Puts a short row's cells under the columns they sit closest to (by middle x, against the widest row),
+     * keeping their order; without positions, the empty cells go at the end.
+     */
+    internal fun placeCells(cells: List<String>, centers: List<Float>, anchors: List<Float>, columns: Int): List<String> {
+        if (cells.size >= columns || centers.size != cells.size || anchors.size != columns) {
+            return cells + List(columns - cells.size) { "" }
+        }
+        val placed = MutableList(columns) { "" }
+        var next = 0
+        cells.forEachIndexed { i, cell ->
+            val nearest = anchors.indices.minBy { kotlin.math.abs(anchors[it] - centers[i]) }
+            // Stay in order and leave room for the cells still to place.
+            val column = nearest.coerceIn(next, columns - (cells.size - i))
+            placed[column] = cell
+            next = column + 1
+        }
+        return placed
     }
 
     /**

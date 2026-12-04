@@ -84,6 +84,7 @@ object PdfToMarkdown {
         private val text = StringBuilder()
         private val positions = ArrayList<TextPosition>()
         private var separatorPending = false
+        private val cellEdges = ArrayList<Float>() // end and start x at each column break
 
         init {
             sortByPosition = true
@@ -105,6 +106,7 @@ object PdfToMarkdown {
                 // A gap much wider than a word space is a column break; the formatter turns those into tables.
                 val columnGap = last != null && next != null &&
                     next.xDirAdj - (last.xDirAdj + last.widthDirAdj) > size(last) * 1.5f
+                if (columnGap) cellEdges += listOf(last!!.xDirAdj + last.widthDirAdj, next!!.xDirAdj)
                 text.append(if (columnGap) '\t' else ' ')
             }
             text.append(string)
@@ -128,11 +130,15 @@ object PdfToMarkdown {
                     mono = positions.count(::isMono) >= positions.size * 0.8,
                     top = positions.minOf { it.yDirAdj - it.heightDir },
                     bottom = positions.maxOf { it.yDirAdj },
-                    left = positions.minOf { it.xDirAdj }
+                    left = positions.minOf { it.xDirAdj },
+                    cellCenters = if (cellEdges.isEmpty()) emptyList() else
+                        (listOf(positions.first().xDirAdj) + cellEdges + (positions.last().let { it.xDirAdj + it.widthDirAdj }))
+                            .chunked(2) { (start, end) -> (start + end) / 2 }
                 )
             }
             text.setLength(0)
             positions.clear()
+            cellEdges.clear()
             separatorPending = false
         }
 

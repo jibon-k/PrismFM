@@ -127,6 +127,18 @@ class MarkdownFormatterTest {
     }
 
     @Test
+    fun shortRowsLineUpUnderTheNearestColumns() {
+        val anchors = listOf(50f, 150f, 250f, 350f)
+        // A value under the third column only, and a row missing its middle cells.
+        assertEquals(listOf("Days", "", "365.25", ""), MarkdownFormatter.placeCells(listOf("Days", "365.25"), listOf(52f, 255f), anchors, 4))
+        assertEquals(listOf("a", "", "", "d"), MarkdownFormatter.placeCells(listOf("a", "d"), listOf(50f, 340f), anchors, 4))
+        // Two cells nearest the same column keep their order: the second moves right.
+        assertEquals(listOf("", "x", "y", ""), MarkdownFormatter.placeCells(listOf("x", "y"), listOf(140f, 160f), anchors, 4))
+        // No positions: pad at the end, as before.
+        assertEquals(listOf("p", "q", "", ""), MarkdownFormatter.placeCells(listOf("p", "q"), emptyList(), anchors, 4))
+    }
+
+    @Test
     fun ocrBlocksBecomeParagraphs() {
         val md = MarkdownFormatter.format(listOf(listOf(PdfTextLine("First block."), PdfTextLine("Second block."))))
         assertEquals("First block.\n\nSecond block.\n", md)
