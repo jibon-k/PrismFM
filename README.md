@@ -8,7 +8,7 @@
 
 Browse, read, edit, share, lock and automate your files — all in one free, open-source Android app.
 
-[![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
+[![Platform](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
 [![Built with](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/compose)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/techflyers/Prism-File-Explorer?label=Release)](https://github.com/techflyers/Prism-File-Explorer/releases)
@@ -62,7 +62,7 @@ Most file managers copy, paste and delete. **Prism + does that too — then keep
 3. Open the APK and allow *"Install from this source"* if Android asks.
 4. Start the app and allow file access when asked. The first-run screen explains why.
 
-**Requirements:** Android 8.0 (API 26) or newer.
+**Requirements:** Android 11 (API 30) or newer.
 
 <details>
 <summary><b>🔗 Pre-release links and how they work</b></summary>
@@ -304,6 +304,54 @@ Compared with [Raival-e/Prism-File-Explorer](https://github.com/Raival-e/Prism-F
 
 ---
 
+## 🍴 What this fork changes compared to techflyers
+
+This fork ([jibon-k/Prism-File-Explorer](https://github.com/jibon-k/Prism-File-Explorer)) is based on [techflyers/Prism-File-Explorer](https://github.com/techflyers/Prism-File-Explorer). It adds the following:
+
+**New features**
+- **PDF to Markdown.** Export from the PDF viewer's menu or a PDF's file menu. Headings, lists, paragraphs, code blocks and tables are kept, and scanned pages are read with OCR.
+- **Faster In Content search.** It saves the text it reads (up to 100 MB, in the app's cache), so the next search is much faster. It stops reading a PDF at its first match and lists every match with its page or line.
+- **Disable Recycle Bin.** A setting that makes every delete permanent and hides the recycle bin.
+- **Dynamic color switch.** Use your wallpaper colors or the Prism blue palette.
+- **Pinned files as Home tiles.** Each tile can have its own icon, color and name, and you can add files by path.
+- **Thumbnails for network files.** Turn them on for each connection.
+- **Quick Settings tiles** for the FTP server and web sharing.
+- **Folders refresh by themselves** when their files change.
+- **A read-only option** for text files.
+- **A better Markdown viewer.** It shows math (KaTeX), colored code, footnotes, bare links, heading anchors and front matter.
+- **LaTeX packages download when needed**, so they aren't bundled in the app.
+- **"Save to Prism" in the share sheet.** Share any file to Prism, then choose a folder and a name for it.
+
+**Security**
+- Folder locks, the vault and saved connection passwords are encrypted properly (AES, PBKDF2, Android Keystore).
+- The FTP server needs a password, and web sharing needs an access key. Neither can reach files outside the shared folder.
+- SFTP remembers each server's key the first time you connect and refuses a server whose key changed.
+- Saved connections are left out of backups.
+
+**Speed**
+- PDFs are read with Android's own PDF engine on Android 15 and newer. That's faster for text, search and passwords, and PDFBox stays as the fallback.
+- Filename search shows results from an index first, and searches subfolders in parallel.
+- Big folders load faster. Network thumbnails and SFTP downloads are faster too.
+- The app starts faster.
+
+**Fixes**
+- Opening old `.xls` files and SMB folders with special characters in their names.
+- Drawing the lock pattern.
+- Spreadsheet row heights.
+- PDF annotations on Android 15+.
+- The LaTeX viewer rewriting files just by opening them.
+- A crash in the search dialog in non-English languages.
+- Many more.
+
+**Under the hood**
+- Needs **Android 11 or newer**; the original needs Android 8.
+- Kotlin 2.5, AGP 9.5 and Gradle 9.9.
+- kotlinx.serialization replaces Gson, smbj replaces jcifs-ng, commonmark replaces Markwon, and Apache POI is removed.
+- SMB servers that only support SMB1 no longer work.
+- Debug builds have their own app id, so they install next to the release.
+
+---
+
 ## 📚 Supported file types
 
 | Type | Formats |
@@ -388,7 +436,7 @@ English, Spanish, French, Persian, Polish, Portuguese (Brazil), Russian, Turkish
 
 ## 🔨 Build it yourself
 
-**You need:** JDK 17+, Android SDK 36, NDK `28.2.13676358` and Git.
+**You need:** JDK 21, Android SDK 36, NDK `28.2.13676358` and Git.
 
 ```bash
 # 1. Get the code
@@ -400,6 +448,9 @@ cd Prism-File-Explorer
 
 # 3. Or build the optimized release (one APK per CPU + a universal APK)
 ./gradlew assembleRelease
+
+# Only one CPU type, e.g. most modern phones (much faster to build)
+./gradlew assembleRelease -Pabis=arm64-v8a
 ```
 
 Find your APKs in `app/build/outputs/apk/debug/` or `app/build/outputs/apk/release/`.
@@ -421,19 +472,19 @@ Without them, release builds use the debug key.
 
 | Tech | Used for | Version |
 |---|---|---|
-| **Kotlin** | Language | 2.2.0 |
-| **Jetpack Compose** (Material 3) | User interface | BOM 2025.07.00 |
-| **Android Gradle Plugin** | Build | 8.9.1 |
-| **Media3 / ExoPlayer** + FFmpeg ext. | Video and audio | 1.8.0 |
-| **androidx.pdf** · **PdfBox-Android** | PDF viewing and editing | 1.0.0-alpha19 · 2.0.27.0 |
+| **Kotlin** | Language | 2.5.0 |
+| **Jetpack Compose** (Material 3) | User interface | BOM 2026.12.00 |
+| **Android Gradle Plugin** | Build | 9.5.3 |
+| **Media3 / ExoPlayer** + FFmpeg ext. | Video and audio | 1.11.1 |
+| **androidx.pdf** · **PdfBox-Android** | PDF viewing and editing | 1.0.0-beta01 · 2.0.27.0 |
 | **Sora Editor** | Code editor | 0.23.6 |
-| **Markwon** | Markdown and math | 4.6.2 |
-| **ONNX Runtime** · **ML Kit** | Smart search · OCR | 1.22.0 · 16.0.1 |
-| **7-Zip** · **zip4j** · **Commons Compress** | Native archive engine & compression | bundled · 2.11.5 · 1.26.2 |
-| **SSHJ** · **smbj** · **Commons Net** | SFTP/SSH · SMB · FTP | 0.39.0 · 0.15.0 · 3.12.0 |
+| **commonmark-java** + KaTeX, highlight.js | Markdown and math | 0.33.0 |
+| **ONNX Runtime** · **ML Kit** | Smart search · OCR | 1.23.2 · 16.0.1 |
+| **7-Zip** · **zip4j** · **Commons Compress** | Native archive engine & compression | bundled · 2.11.6 · 1.28.0 |
+| **SSHJ** · **smbj** · **Commons Net** | SFTP/SSH · SMB · FTP | 0.41.2 · 0.15.0 · 3.13.0 |
 | **Shizuku** | Privileged access | 13.1.5 |
 | **Tectonic** | Offline LaTeX | bundled |
-| **Coil 3** | Images and thumbnails | 3.3.0 |
+| **Coil 3** | Images and thumbnails | 3.6.3 |
 
 <details>
 <summary><b>📂 Project layout</b></summary>
