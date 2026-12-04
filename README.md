@@ -311,6 +311,16 @@ Compared with [Raival-e/Prism-File-Explorer](https://github.com/Raival-e/Prism-F
 
 This fork ([jibon-k/PrismFM](https://github.com/jibon-k/PrismFM)) is based on [techflyers/Prism-File-Explorer](https://github.com/techflyers/Prism-File-Explorer). It adds the following:
 
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="assets/prismfm-search.png" width="200"/><br/><sub><b>In Content search</b><br/>Every match, with its page or line</sub></td>
+    <td align="center"><img src="assets/prismfm-pdf-markdown.png" width="200"/><br/><sub><b>PDF to Markdown</b><br/>Tables come out as tables</sub></td>
+    <td align="center"><img src="assets/prismfm-markdown.png" width="200"/><br/><sub><b>Markdown viewer</b><br/>Math and colored code</sub></td>
+  </tr>
+</table>
+</div>
+
 **New features**
 - **PDF to Markdown.** Export from the PDF viewer's menu or a PDF's file menu. Headings, lists, paragraphs, code blocks and tables are kept, and scanned pages are read with OCR.
 - **Faster In Content search.** It saves the text it reads (up to 100 MB, in the app's cache), so the next search is much faster. It stops reading a PDF at its first match and lists every match with its page or line.
