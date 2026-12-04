@@ -130,6 +130,9 @@ import androidx.compose.foundation.OverscrollConfiguration
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -265,7 +268,10 @@ fun ColumnScope.HomeTabContentView(tab: HomeTab) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(homeScroll)
-                .fastScrollbar(homeScroll),
+                .fastScrollbar(homeScroll)
+                // Space after the last section, whichever it is, so it clears the gesture bar; the
+                // navigation-bar inset can read 0 here while the bar is still drawn over the content.
+                .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             enabledSections.forEach { section ->
