@@ -37,8 +37,8 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: >-
-            platforms;android-36
-            build-tools;36.0.0
+            platforms;android-37.2
+            build-tools;37.0.0
             ndk;28.2.13676358
 
       # Fails without the secrets: a release must never fall back to the debug key.
