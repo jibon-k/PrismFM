@@ -99,10 +99,16 @@ android {
         abi {
             isEnable = true
             reset()
-            // -Pabis=arm64-v8a builds just those ABIs (no universal APK) for quick local installs
-            val abis = providers.gradleProperty("abis").orNull?.split(",")
-            include(*(abis ?: listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")).toTypedArray())
-            isUniversalApk = abis == null
+            // Local builds default to arm64-v8a only; CI or -Pabis=all builds every ABI + universal APK.
+            val abisProp = providers.gradleProperty("abis").orNull
+            val buildAllAbis = abisProp == "all" || (abisProp == null && System.getenv("CI") == "true")
+            val abis = when {
+                buildAllAbis -> listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+                abisProp != null -> abisProp.split(",")
+                else -> listOf("arm64-v8a")
+            }
+            include(*abis.toTypedArray())
+            isUniversalApk = buildAllAbis
         }
     }
 

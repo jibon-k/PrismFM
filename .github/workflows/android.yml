@@ -121,7 +121,7 @@ jobs:
       # The preRelease build type is minified and uses release signing, while
       # its application ID suffix allows it to be installed beside production.
       - name: Build pre-release APK
-        run: ./gradlew --no-daemon --stacktrace assemblePreRelease
+        run: ./gradlew --no-daemon --stacktrace assemblePreRelease -Pabis=all
 
       - name: Upload universal APK
         uses: actions/upload-artifact@v7
