@@ -59,6 +59,7 @@ android {
         }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             val releaseSigning = signingConfigs.getByName("release")
             signingConfig = if (releaseSigning.storeFile != null) {
                 releaseSigning
@@ -76,6 +77,9 @@ android {
         resources {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
             excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md") // duplicated across BouncyCastle jars
+            // APKEditor.jar bundles framework stubs for API 22-35. Its merger only needs the newest, and its
+            // scan reaches android-35 only if android-34 is present, so keep those two and drop the rest.
+            excludes += (22..33).map { "frameworks/android/android-$it.apk" }
         }
     }
 
@@ -149,7 +153,6 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.icons.extended)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.ui.tooling.preview.android)
 
     // Other Jetpack & Android Libraries
     implementation(libs.androidx.datastore)
@@ -176,9 +179,7 @@ dependencies {
     // Third-Party UI/Compose Utilities
     implementation(libs.cascade.compose)
     implementation(libs.compose.swipebox)
-    implementation(libs.grid)
     implementation(libs.reorderable)
-    implementation(libs.zoomable)
 
     // Third-Party General Utilities
     implementation(libs.apksig)
