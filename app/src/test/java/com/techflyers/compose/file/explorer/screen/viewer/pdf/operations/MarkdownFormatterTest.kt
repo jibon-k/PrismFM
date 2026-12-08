@@ -95,7 +95,7 @@ class MarkdownFormatterTest {
 
     @Test
     fun linesWithTinyGlyphHeightsStillJoinAndCodeIsFenced() {
-        // PDFBox can report near-zero glyph heights, so top == bottom; only baselines tell lines apart.
+        // The PDF engine can report near-zero glyph heights, so top == bottom; only baselines tell lines apart.
         fun l(text: String, y: Float, mono: Boolean = false) = PdfTextLine(text, 10f, top = y, bottom = y, mono = mono)
         val md = MarkdownFormatter.format(listOf(listOf(
             l("A time series with \u00A0tsibble\u00A0 objects", 100f),

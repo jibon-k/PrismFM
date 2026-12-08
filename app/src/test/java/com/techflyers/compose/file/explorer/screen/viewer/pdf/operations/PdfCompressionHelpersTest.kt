@@ -1,55 +1,45 @@
 package com.techflyers.compose.file.explorer.screen.viewer.pdf.operations
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PdfCompressionHelpersTest {
 
     @Test
-    fun `rgbSamplesToArgbPixels packs tight 3-byte RGB rows into opaque ARGB ints`() {
+    fun `rgbRowToArgbPixels packs tight 3-byte RGB rows into opaque ARGB ints`() {
         val samples = byteArrayOf(
             0xFF.toByte(), 0x00, 0x10,
             0x00, 0x80.toByte(), 0xFE.toByte(),
             0x12, 0x34, 0x56,
             0xAB.toByte(), 0xCD.toByte(), 0xEF.toByte()
         )
+        val row0 = IntArray(2)
+        val row1 = IntArray(2)
 
-        val pixels = PdfOperations.rgbSamplesToArgbPixels(
-            samples = samples,
-            width = 2,
-            height = 2,
-            stride = 6
-        )
+        PdfOperations.rgbRowToArgbPixels(samples = samples, rowOffset = 0, width = 2, dest = row0)
+        PdfOperations.rgbRowToArgbPixels(samples = samples, rowOffset = 6, width = 2, dest = row1)
 
-        assertArrayEquals(
-            intArrayOf(
-                0xFFFF0010.toInt(),
-                0xFF0080FE.toInt(),
-                0xFF123456.toInt(),
-                0xFFABCDEF.toInt()
-            ),
-            pixels
-        )
+        assertArrayEquals(intArrayOf(0xFFFF0010.toInt(), 0xFF0080FE.toInt()), row0)
+        assertArrayEquals(intArrayOf(0xFF123456.toInt(), 0xFFABCDEF.toInt()), row1)
     }
 
     @Test
-    fun `rgbSamplesToArgbPixels respects padded row stride`() {
+    fun `rgbRowToArgbPixels respects padded row stride via row offset`() {
+        val stride = 5
         val samples = byteArrayOf(
             0x10, 0x20, 0x30, 0x99.toByte(), 0x99.toByte(), // row 0 + 2 padding bytes
             0x40, 0x50, 0x60, 0x88.toByte(), 0x88.toByte()  // row 1 + 2 padding bytes
         )
+        val row0 = IntArray(1)
+        val row1 = IntArray(1)
 
-        val pixels = PdfOperations.rgbSamplesToArgbPixels(
-            samples = samples,
-            width = 1,
-            height = 2,
-            stride = 5
-        )
+        PdfOperations.rgbRowToArgbPixels(samples = samples, rowOffset = 0 * stride, width = 1, dest = row0)
+        PdfOperations.rgbRowToArgbPixels(samples = samples, rowOffset = 1 * stride, width = 1, dest = row1)
 
-        assertArrayEquals(
-            intArrayOf(0xFF102030.toInt(), 0xFF405060.toInt()),
-            pixels
-        )
+        assertArrayEquals(intArrayOf(0xFF102030.toInt()), row0)
+        assertArrayEquals(intArrayOf(0xFF405060.toInt()), row1)
     }
 
     @Test
@@ -72,5 +62,17 @@ class PdfCompressionHelpersTest {
             intArrayOf(0xFFAABBCC.toInt(), 0xFF00FF7F.toInt(), -1),
             dest
         )
+    }
+
+    @Test
+    fun `parsePageRanges reads single pages, ranges and open-ended ranges as zero-based`() {
+        assertEquals(listOf(0..2, 4..4, 7..9), PdfOperations.parsePageRanges(" 1-3, 5 ,8- ", 10))
+    }
+
+    @Test
+    fun `parsePageRanges rejects malformed or out-of-range input`() {
+        for (bad in listOf("", "0", "11", "3-2", "1-2-3", "a", "1,,x", "-3")) {
+            assertNull(bad, PdfOperations.parsePageRanges(bad, 10))
+        }
     }
 }

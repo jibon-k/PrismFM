@@ -28,6 +28,9 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
@@ -98,6 +101,10 @@ fun DocumentTopBar(
     onExportMarkdownClick: (() -> Unit)? = null,
     onOrganizePagesClick: (() -> Unit)? = null,
     onWatermarkClick: (() -> Unit)? = null,
+    onPageNumbersClick: (() -> Unit)? = null,
+    onSplitClick: (() -> Unit)? = null,
+    onProtectClick: (() -> Unit)? = null,
+    onContentsClick: (() -> Unit)? = null,
     onInfoClick: () -> Unit,
     onPrintClick: () -> Unit,
     onMenuVisibilityChange: ((Boolean) -> Unit)? = null,
@@ -373,6 +380,39 @@ fun DocumentTopBar(
                                 }
                             )
                         }
+                        if (onPageNumbersClick != null) {
+                            DropdownMenuItem(
+                                text = { Text("Add Page Numbers") },
+                                leadingIcon = { Icon(Icons.Rounded.Pin, null) },
+                                onClick = {
+                                    showMenu = false
+                                    onMenuVisibilityChange?.invoke(false)
+                                    onPageNumbersClick()
+                                }
+                            )
+                        }
+                        if (onSplitClick != null) {
+                            DropdownMenuItem(
+                                text = { Text("Split / Extract Pages") },
+                                leadingIcon = { Icon(Icons.Rounded.ContentCut, null) },
+                                onClick = {
+                                    showMenu = false
+                                    onMenuVisibilityChange?.invoke(false)
+                                    onSplitClick()
+                                }
+                            )
+                        }
+                        if (onProtectClick != null) {
+                            DropdownMenuItem(
+                                text = { Text("Protect with Password") },
+                                leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+                                onClick = {
+                                    showMenu = false
+                                    onMenuVisibilityChange?.invoke(false)
+                                    onProtectClick()
+                                }
+                            )
+                        }
                         if (onAnnotateClick != null) {
                             DropdownMenuItem(
                                 text = { Text("Annotate (Draw)") },
@@ -476,6 +516,17 @@ fun DocumentTopBar(
                                 onBookmarkToggle()
                             }
                         )
+                        if (onContentsClick != null) {
+                            DropdownMenuItem(
+                                text = { Text("Contents & Bookmarks") },
+                                leadingIcon = { Icon(Icons.Rounded.Bookmarks, null) },
+                                onClick = {
+                                    showMenu = false
+                                    onMenuVisibilityChange?.invoke(false)
+                                    onContentsClick()
+                                }
+                            )
+                        }
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         DropdownMenuItem(
                             text = { Text("Document Info") },

@@ -342,7 +342,7 @@ This fork ([jibon-k/PrismFM](https://github.com/jibon-k/PrismFM)) is based on [t
 - Saved connections are left out of backups.
 
 **Speed**
-- PDFs are read with Android's own PDF engine on Android 15 and newer. That's faster for text, search and passwords, and PDFBox stays as the fallback.
+- PDFs are read with Android's own PDF engine on Android 15 and newer. That's faster for text, search and passwords, and MuPDF stays as the fallback.
 - Filename search shows results from an index first, and searches subfolders in parallel.
 - Big folders load faster. Network thumbnails and SFTP downloads are faster too.
 - The app starts faster.
@@ -493,7 +493,7 @@ Without them, release builds use the debug key.
 | **Jetpack Compose** (Material 3) | User interface | BOM 2026.12.00 |
 | **Android Gradle Plugin** | Build | 9.5.3 |
 | **Media3 / ExoPlayer** + FFmpeg ext. | Video and audio | 1.11.1 |
-| **androidx.pdf** · **PdfBox-Android** | PDF viewing and editing | 1.0.0-beta01 · 2.0.27.0 |
+| **androidx.pdf** · **MuPDF** | PDF viewing and editing | 1.0.0-beta01 · 1.28.5 |
 | **Sora Editor** | Code editor | 0.23.6 |
 | **commonmark-java** + KaTeX, highlight.js | Markdown and math | 0.33.0 |
 | **ONNX Runtime** · **ML Kit** | Smart search · OCR | 1.23.2 · 16.0.1 |
@@ -547,6 +547,7 @@ PrismFM stands on the shoulders of great open-source work:
 - **[Xed-Editor](https://github.com/Xed-Editor/Xed-Editor)** — terminal and Ubuntu packages.
 - **[LibreOffice-Lite](https://github.com/vasuki-re/LibreOffice-Lite)** — the optional Office engine (MPL-2.0).
 - **[7-Zip](https://www.7-zip.org/) / [p7zip](https://github.com/p7zip-project/p7zip)** — bundled native `lib7za.so` binary powering archive extraction, creation, and multi-part split archives.
+- **[MuPDF](https://mupdf.com/)** — PDF editing, compression and text fallback, bundled as a slim PDF-only build (AGPL-3.0; rebuild it with `scripts/build-mupdf-slim.sh`).
 - **[Shizuku](https://github.com/RikkaApps/Shizuku)**, **[Sora Editor](https://github.com/Rosemoe/sora-editor)**, **[Tectonic](https://tectonic-typesetting.github.io/)**, **[Magika](https://github.com/google/magika)** and every library in the table above.
 
 ---

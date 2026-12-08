@@ -108,6 +108,7 @@ import com.techflyers.compose.file.explorer.screen.viewer.pdf.misc.DocumentShare
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.AnnotationType
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.PdfAnnotationItem
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.PdfOperations
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.PdfOutlineItem
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.PdfStrokeItem
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.PdfStrokePoint
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.CompressPdfDialog
@@ -117,6 +118,10 @@ import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.SavePdfD
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.SignaturePadDialog
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.SignatureStroke
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.WatermarkPdfDialog
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.PageNumbersDialog
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.PdfContentsSheet
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.ProtectPdfDialog
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.SplitPdfDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -168,7 +173,21 @@ fun EnhancedPdfViewerContent(
     var showGoToPageDialog by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
     var isSearchActive by remember { mutableStateOf(false) }
-    var isBookmarked by remember { mutableStateOf(false) }
+    // Bookmarked pages (0-based), remembered per document
+    val bookmarkPrefs = remember { context.getSharedPreferences("pdf_bookmarks", android.content.Context.MODE_PRIVATE) }
+    val bookmarkKey = remember(originalSourceUri, documentUri) { (originalSourceUri ?: documentUri).toString() }
+    var bookmarkedPages by remember(bookmarkKey) {
+        mutableStateOf(bookmarkPrefs.getStringSet(bookmarkKey, emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet())
+    }
+    fun saveBookmarks(pages: Set<Int>) {
+        bookmarkedPages = pages
+        bookmarkPrefs.edit().putStringSet(bookmarkKey, pages.map { it.toString() }.toSet()).apply()
+    }
+    var showContentsSheet by remember { mutableStateOf(false) }
+    var outline by remember { mutableStateOf<List<PdfOutlineItem>?>(null) }
+    var showPageNumbersDialog by remember { mutableStateOf(false) }
+    var showSplitDialog by remember { mutableStateOf(false) }
+    var showProtectDialog by remember { mutableStateOf(false) }
     var isNightMode by remember { mutableStateOf(false) }
 
     // Page tracking
@@ -286,7 +305,7 @@ fun EnhancedPdfViewerContent(
 
     val isAnyDialogOpen = showInfoDialog || showGoToPageDialog || showAiSheet ||
             showSaveDialog || showCompressDialog || showConvertToImagesDialog || showMarkdownDialog ||
-            showOrganizeDialog || showWatermarkDialog || showSignatureDialog || isAnnotating || (pendingStamp != null)
+            showOrganizeDialog || showWatermarkDialog || showPageNumbersDialog || showSplitDialog || showProtectDialog || showContentsSheet || showSignatureDialog || isAnnotating || (pendingStamp != null)
 
     // Pre-create working file copy in background for instant edits
     LaunchedEffect(documentUri) {
@@ -698,6 +717,59 @@ fun EnhancedPdfViewerContent(
         )
     }
 
+    if (showPageNumbersDialog && workingPdfFile != null) {
+        PageNumbersDialog(
+            currentFile = workingPdfFile!!,
+            onApplySuccess = { newFile ->
+                showPageNumbersDialog = false
+                workingPdfFile = newFile
+                currentWorkingUri = Uri.fromFile(newFile)
+                pdfFragment?.documentUri = currentWorkingUri
+                hasUnsavedChanges = true
+                Toast.makeText(context, "Page numbers added", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showPageNumbersDialog = false }
+        )
+    }
+
+    if ((showSplitDialog || showProtectDialog) && workingPdfFile != null) {
+        val targetDir = remember(effectiveSourceUri) { DocumentShareHelper.resolveTargetDirectory(context, effectiveSourceUri) }
+        if (showSplitDialog) {
+            SplitPdfDialog(
+                currentFile = workingPdfFile!!,
+                pageCount = totalPages,
+                baseName = authenticBaseName,
+                targetDir = targetDir,
+                onDismiss = { showSplitDialog = false }
+            )
+        } else {
+            ProtectPdfDialog(
+                currentFile = workingPdfFile!!,
+                baseName = authenticBaseName,
+                targetDir = targetDir,
+                onDismiss = { showProtectDialog = false }
+            )
+        }
+    }
+
+    if (showContentsSheet) {
+        LaunchedEffect(currentWorkingUri) {
+            outline = null
+            outline = PdfOperations.readOutline(context, currentWorkingUri)
+        }
+        PdfContentsSheet(
+            outline = outline,
+            bookmarkedPages = bookmarkedPages.sorted(),
+            onJump = { page ->
+                showContentsSheet = false
+                pdfFragment?.scrollToPage(page)
+                currentPage = page
+            },
+            onRemoveBookmark = { page -> saveBookmarks(bookmarkedPages - page) },
+            onDismiss = { showContentsSheet = false }
+        )
+    }
+
     if (showWatermarkDialog && workingPdfFile != null) {
         WatermarkPdfDialog(
             visible = showWatermarkDialog,
@@ -781,7 +853,7 @@ fun EnhancedPdfViewerContent(
             pageCount = totalPages,
             currentPage = currentPage,
             renderedByLibreOffice = isOfficeConverted,
-            isBookmarked = isBookmarked,
+            isBookmarked = currentPage in bookmarkedPages,
             visible = showToolbars && !isAnnotating,
             hasUnsavedChanges = hasUnsavedChanges,
             isHorizontalScrollLocked = isHorizontalScrollLocked,
@@ -822,7 +894,7 @@ fun EnhancedPdfViewerContent(
                 interactionCount++
             },
             onBookmarkToggle = {
-                isBookmarked = !isBookmarked
+                saveBookmarks(if (currentPage in bookmarkedPages) bookmarkedPages - currentPage else bookmarkedPages + currentPage)
             },
             onAskAiClick = {
                 showAiSheet = true
@@ -867,6 +939,27 @@ fun EnhancedPdfViewerContent(
                     getOrCreateWorkingFile()
                     showWatermarkDialog = true
                 }
+            },
+            onPageNumbersClick = {
+                scope.launch {
+                    getOrCreateWorkingFile()
+                    showPageNumbersDialog = true
+                }
+            },
+            onSplitClick = {
+                scope.launch {
+                    getOrCreateWorkingFile()
+                    showSplitDialog = true
+                }
+            },
+            onProtectClick = {
+                scope.launch {
+                    getOrCreateWorkingFile()
+                    showProtectDialog = true
+                }
+            },
+            onContentsClick = {
+                showContentsSheet = true
             },
             onInfoClick = {
                 showInfoDialog = true

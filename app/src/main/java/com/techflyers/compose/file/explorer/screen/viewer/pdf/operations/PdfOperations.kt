@@ -8,6 +8,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.util.Log
@@ -16,6 +17,7 @@ import com.artifex.mupdf.fitz.Buffer
 import com.artifex.mupdf.fitz.ColorSpace
 import com.artifex.mupdf.fitz.Font
 import com.artifex.mupdf.fitz.Image
+import com.artifex.mupdf.fitz.Outline
 import com.artifex.mupdf.fitz.PDFAnnotation
 import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFGraftMap
@@ -31,6 +33,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,6 +64,11 @@ enum class CompressionLevel(val title: String, val targetDpi: Int, val jpegQuali
     RECOMMENDED("Recommended (Balanced)", 150, 72),
     LOW("Low Compression (High quality)", 200, 82)
 }
+
+enum class PageNumberAlign { LEFT, CENTER, RIGHT }
+
+/** One table-of-contents entry; [pageIndex] is zero-based, or -1 if the entry points nowhere. */
+data class PdfOutlineItem(val title: String, val pageIndex: Int, val level: Int)
 
 enum class TargetImageFormat(val extension: String, val mimeType: String, val compressFormat: Bitmap.CompressFormat) {
     JPEG("jpg", "image/jpeg", Bitmap.CompressFormat.JPEG),
@@ -344,6 +352,10 @@ object PdfOperations {
         newDict.put("ColorSpace", doc.newName("DeviceRGB"))
         newDict.put("Filter", doc.newName("DCTDecode"))
         newDict.put("Length", jpegBytes.size)
+        for (key in arrayOf("OC", "Interpolate", "Intent")) {
+            val value = imgObj.get(key)
+            if (!value.isNull) newDict.put(key, value)
+        }
         imgObj.writeObject(newDict)
 
         val streamBuf = Buffer(jpegBytes.size)
@@ -423,7 +435,8 @@ object PdfOperations {
             pixmap = image.toPixmap()
             if (pixmap.alpha) return null
 
-            val alreadyRgb = pixmap.colorSpace?.isRGB == true && pixmap.numberOfComponents == 3
+            // Identity, not isRGB: ICC-tagged RGB (e.g. Adobe RGB) must be converted to DeviceRGB.
+            val alreadyRgb = pixmap.colorSpace === ColorSpace.DeviceRGB && pixmap.numberOfComponents == 3
             rgbPixmap = if (alreadyRgb) {
                 pixmap
             } else {
@@ -546,28 +559,6 @@ object PdfOperations {
             dest[x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
             inIdx += 3
         }
-    }
-
-    internal fun rgbSamplesToArgbPixels(
-        samples: ByteArray,
-        width: Int,
-        height: Int,
-        stride: Int
-    ): IntArray {
-        require(width > 0 && height > 0 && stride >= width * 3) {
-            "Invalid RGB pixmap dimensions: ${width}x$height stride=$stride"
-        }
-        val requiredBytes = (height - 1) * stride + width * 3
-        require(samples.size >= requiredBytes) {
-            "Sample buffer too small: ${samples.size} < $requiredBytes"
-        }
-        val pixels = IntArray(width * height)
-        val rowPixels = IntArray(width)
-        for (y in 0 until height) {
-            rgbRowToArgbPixels(samples, y * stride, width, rowPixels)
-            System.arraycopy(rowPixels, 0, pixels, y * width, width)
-        }
-        return pixels
     }
 
     internal fun applyGrayscaleScanClean(source: Bitmap): Bitmap {
@@ -727,8 +718,10 @@ object PdfOperations {
         diagonal: Boolean = true,
         colorArgb: Int = 0xFF8A8A8A.toInt()
     ): Boolean = withContext(Dispatchers.IO) {
-        val sanitized = text.trim()
+        val sanitized = text.trim().replace(Regex("\\s+"), " ")
         if (sanitized.isEmpty()) return@withContext false
+        // Helvetica only covers Latin-1; any other script is drawn by Android (which shapes it) and stamped as an image.
+        val vectorText = sanitized.all { it in ' '..'~' || it in ' '..'ÿ' }
         val c = AndroidColor.valueOf(colorArgb)
         val alpha = opacity.coerceIn(0.05f, 1f)
 
@@ -736,7 +729,17 @@ object PdfOperations {
             MuPdfEngine.usePdfDocument(context, sourceUri) { doc ->
                 val font = Font("Helvetica-Bold")
                 try {
-                    val fontObj = doc.addSimpleFont(font, Font.SIMPLE_ENCODING_LATIN)
+                    val fontObj = if (vectorText) doc.addSimpleFont(font, Font.SIMPLE_ENCODING_LATIN) else null
+                    var imageAspect = 1f // width / height of the rendered text
+                    val imageObj = if (vectorText) null else {
+                        val bitmap = renderWatermarkText(sanitized, colorArgb)
+                        imageAspect = bitmap.width.toFloat() / bitmap.height
+                        val png = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)
+                        bitmap.recycle()
+                        val image = Image(png.toByteArray())
+                        try { doc.addImage(image) } finally { try { image.destroy() } catch (_: Throwable) {} }
+                    }
                     val gsDict = doc.newDictionary().apply {
                         put("Type", doc.newName("ExtGState"))
                         put("ca", alpha)
@@ -764,10 +767,30 @@ object PdfOperations {
                         val baselineOffset = fontSize / 2.6f
 
                         val resources = ensureOwnResources(doc, pageObj)
-                        val fontDict = ensureSubDict(doc, resources, "Font")
-                        fontDict.put("PrismWmFont", fontObj)
                         val gsResDict = ensureSubDict(doc, resources, "ExtGState")
                         gsResDict.put("PrismWmGs", gsObj)
+
+                        if (imageObj != null) {
+                            ensureSubDict(doc, resources, "XObject").put("PrismWmImg", imageObj)
+                            val drawH = fontSize * 1.2f
+                            val drawW = drawH * imageAspect
+                            val rad = if (diagonal) Math.toRadians(45.0) else 0.0
+                            val cosA = cos(rad).toFloat()
+                            val sinA = sin(rad).toFloat()
+                            // Image space is the unit square; rotate it about the page centre.
+                            val tx = cx - (drawW * cosA - drawH * sinA) / 2f
+                            val ty = cy - (drawW * sinA + drawH * cosA) / 2f
+                            appendPageContentStream(
+                                doc, pageObj,
+                                String.format(
+                                    Locale.US,
+                                    "q\n/PrismWmGs gs\n%.5f %.5f %.5f %.5f %.2f %.2f cm\n/PrismWmImg Do\nQ\n",
+                                    drawW * cosA, drawW * sinA, -drawH * sinA, drawH * cosA, tx, ty
+                                )
+                            )
+                            continue
+                        }
+                        ensureSubDict(doc, resources, "Font").put("PrismWmFont", fontObj)
 
                         val tm = if (diagonal) {
                             val rad = Math.toRadians(45.0)
@@ -1050,6 +1073,149 @@ object PdfOperations {
         }
     }
 
+    /**
+     * Save an AES-256 encrypted copy of the PDF that needs [password] to open.
+     */
+    suspend fun protectPdf(
+        context: Context,
+        sourceUri: Uri,
+        destinationFile: File,
+        password: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        // MuPDF's save options are comma separated, so a comma can't be part of the password.
+        if (password.isEmpty() || ',' in password) return@withContext false
+        try {
+            MuPdfEngine.usePdfDocument(context, sourceUri) { doc ->
+                doc.save(
+                    destinationFile.absolutePath,
+                    "compress,encrypt=aes-256,user-password=$password,owner-password=$password"
+                )
+            }
+            // Never report success for a copy that opens without the password.
+            val locked = MuPdfEngine.useDocument(destinationFile) { it.needsPassword() }
+            if (!locked) destinationFile.delete()
+            locked
+        } catch (e: Exception) {
+            Log.e(TAG, "protectPdf error", e)
+            destinationFile.delete()
+            false
+        }
+    }
+
+    /**
+     * Parses "1-3, 5, 8-" into zero-based page ranges ("8-" runs to the last page).
+     * @return null if any part is malformed or outside 1..[pageCount]
+     */
+    internal fun parsePageRanges(input: String, pageCount: Int): List<IntRange>? {
+        val parts = input.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return null
+        return parts.map { part ->
+            val ends = part.split('-').map { it.trim() }
+            val first = ends[0].toIntOrNull() ?: return null
+            val last = when {
+                ends.size == 1 -> first
+                ends.size == 2 && ends[1].isEmpty() -> pageCount
+                ends.size == 2 -> ends[1].toIntOrNull() ?: return null
+                else -> return null
+            }
+            if (first < 1 || last > pageCount || first > last) return null
+            (first - 1)..(last - 1)
+        }
+    }
+
+    /**
+     * Stamp a page number on every page, upright even on pages stored with /Rotate.
+     */
+    suspend fun addPageNumbers(
+        context: Context,
+        sourceUri: Uri,
+        destinationFile: File,
+        align: PageNumberAlign = PageNumberAlign.CENTER,
+        atTop: Boolean = false,
+        showTotal: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            MuPdfEngine.usePdfDocument(context, sourceUri) { doc ->
+                val font = Font("Helvetica")
+                try {
+                    val fontObj = doc.addSimpleFont(font, Font.SIMPLE_ENCODING_LATIN)
+                    val total = doc.countPages()
+                    val size = 10f
+                    val margin = 28f
+                    for (i in 0 until total) {
+                        val pageObj = doc.findPage(i)
+                        val box = readPageBox(pageObj)
+                        val label = if (showTotal) "${i + 1} / $total" else "${i + 1}"
+                        var textW = 0f
+                        for (ch in label) textW += font.advanceGlyph(font.encodeCharacter(ch.code)) * size
+
+                        val rotate = pageObj.getInheritable("Rotate")
+                            .let { if (!it.isNull && it.isInteger) ((it.asInteger() % 360) + 360) % 360 else 0 }
+                        val sideways = rotate == 90 || rotate == 270
+                        val viewW = if (sideways) box.height else box.width
+                        val viewH = if (sideways) box.width else box.height
+                        // (u, v): where the text starts as the reader sees the page, from its bottom-left.
+                        val u = when (align) {
+                            PageNumberAlign.LEFT -> margin
+                            PageNumberAlign.CENTER -> (viewW - textW) / 2f
+                            PageNumberAlign.RIGHT -> viewW - margin - textW
+                        }
+                        val v = if (atTop) viewH - margin - size * 0.7f else margin
+                        // Map that back into the unrotated page space the content stream draws in.
+                        val cosA: Int
+                        val sinA: Int
+                        val x: Float
+                        val y: Float
+                        when (rotate) {
+                            90 -> { cosA = 0; sinA = 1; x = box.width - v; y = u }
+                            180 -> { cosA = -1; sinA = 0; x = box.width - u; y = box.height - v }
+                            270 -> { cosA = 0; sinA = -1; x = v; y = box.height - u }
+                            else -> { cosA = 1; sinA = 0; x = u; y = v }
+                        }
+
+                        ensureSubDict(doc, ensureOwnResources(doc, pageObj), "Font").put("PrismPnFont", fontObj)
+                        appendPageContentStream(
+                            doc, pageObj,
+                            String.format(
+                                Locale.US,
+                                "q\n0 g\nBT\n/PrismPnFont %.0f Tf\n%d %d %d %d %.2f %.2f Tm\n(%s) Tj\nET\nQ\n",
+                                size, cosA, sinA, -sinA, cosA, box.originX + x, box.originY + y, label
+                            )
+                        )
+                    }
+                    doc.save(destinationFile.absolutePath, "compress")
+                } finally {
+                    try { font.destroy() } catch (_: Throwable) {}
+                }
+            }
+            destinationFile.exists() && destinationFile.length() > 0L
+        } catch (e: Exception) {
+            Log.e(TAG, "addPageNumbers error", e)
+            destinationFile.delete()
+            false
+        }
+    }
+
+    /**
+     * The PDF's own table of contents, flattened depth-first; empty if it has none or can't be read.
+     */
+    suspend fun readOutline(context: Context, uri: Uri): List<PdfOutlineItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            MuPdfEngine.useDocument(context, uri) { doc ->
+                val out = ArrayList<PdfOutlineItem>()
+                fun walk(items: Array<Outline>?, level: Int) {
+                    items?.forEach { item ->
+                        val page = runCatching { doc.pageNumberFromLocation(doc.resolveLink(item)) }.getOrDefault(-1)
+                        out += PdfOutlineItem(item.title?.trim().orEmpty().ifEmpty { "Untitled" }, page, level)
+                        walk(item.down, level + 1)
+                    }
+                }
+                walk(doc.loadOutline(), 0)
+                out
+            }
+        }.getOrDefault(emptyList())
+    }
+
     private fun readPageBox(pageObj: PDFObject): PdfPageBounds {
         val boxObj = pageObj.getInheritable("CropBox").takeIf { !it.isNull && it.isArray && it.size() >= 4 }
             ?: pageObj.getInheritable("MediaBox").takeIf { !it.isNull && it.isArray && it.size() >= 4 }
@@ -1088,18 +1254,31 @@ object PdfOperations {
     }
 
     private fun appendPageContentStream(doc: PDFDocument, pageObj: PDFObject, contentStr: String) {
-        val newStream = doc.addStream(contentStr)
+        // Wrap the page's own content in q/Q so a transform it leaves active can't move what we append.
         val existing = pageObj.get("Contents")
+        val arr = doc.newArray()
+        arr.push(doc.addStream("q\n"))
         when {
-            existing.isNull -> pageObj.put("Contents", newStream)
-            existing.isArray -> existing.push(newStream)
-            else -> {
-                val arr = doc.newArray()
-                arr.push(existing)
-                arr.push(newStream)
-                pageObj.put("Contents", arr)
-            }
+            existing.isNull -> {}
+            existing.isArray -> for (i in 0 until existing.size()) arr.push(existing.get(i))
+            else -> arr.push(existing)
         }
+        arr.push(doc.addStream("Q\n$contentStr"))
+        pageObj.put("Contents", arr)
+    }
+
+    private fun renderWatermarkText(text: String, colorArgb: Int): Bitmap {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorArgb or 0xFF000000.toInt() // opacity comes from the page's ExtGState
+            textSize = 96f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val fm = paint.fontMetrics
+        val w = ceil(paint.measureText(text)).toInt().coerceAtLeast(1)
+        val h = ceil(fm.descent - fm.ascent).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawText(text, 0f, -fm.ascent, paint)
+        return bitmap
     }
 
     private fun escapePdfLiteralString(input: String): String = buildString(input.length) {
@@ -1107,15 +1286,18 @@ object PdfOperations {
             when (ch) {
                 '\\', '(', ')' -> append('\\').append(ch)
                 '\r', '\n', '\t' -> append(' ')
-                else -> append(if (ch.code in 32..126) ch else ' ')
+                in ' '..'~' -> append(ch)
+                // Latin-1 accents: same code in the font's WinAnsi encoding, written as an octal escape
+                in ' '..'ÿ' -> append('\\').append(ch.code.toString(8))
+                else -> append(' ')
             }
         }
     }
 
     private fun replaceAtomically(tempOut: File, targetFile: File): Boolean {
         return if (tempOut.exists() && tempOut.length() > 0L) {
-            targetFile.delete()
-            tempOut.renameTo(targetFile)
+            // rename overwrites the target; deleting it first would lose the file if the rename failed
+            tempOut.renameTo(targetFile) || run { tempOut.delete(); false }
         } else {
             tempOut.delete()
             false
