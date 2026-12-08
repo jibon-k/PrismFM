@@ -83,7 +83,14 @@ jobs:
             echo "::error::No release APKs were built"
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" "${apks[@]}" --verify-tag --title "PrismFM $GITHUB_REF_NAME" --generate-notes
+          # Release body: this version's CHANGELOG.md section, then the install guide.
+          # GitHub appends its generated "Full Changelog" link.
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::warning::CHANGELOG.md has no section for ${GITHUB_REF_NAME#v}"
+          fi
+          cat .github/release-footer.md >> notes.md
+          gh release create "$GITHUB_REF_NAME" "${apks[@]}" --verify-tag --title "PrismFM $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
 
       - name: Clean up signing material
         if: ${{ always() }}
