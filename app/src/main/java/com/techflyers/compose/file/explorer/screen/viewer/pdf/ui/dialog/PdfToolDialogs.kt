@@ -173,8 +173,8 @@ fun ProtectPdfDialog(
 
 private enum class SplitMode(val label: String) {
     ONE_FILE("One file"),
-    PER_RANGE("File per range"),
-    PER_PAGE("File per page")
+    PER_RANGE("Per range"),
+    PER_PAGE("Per page")
 }
 
 /** Copies the chosen pages into new PDFs next to the original; the open document is left as it is. */

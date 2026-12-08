@@ -5,6 +5,7 @@ import android.net.Uri
 import com.artifex.mupdf.fitz.Context as FitzContext
 import com.artifex.mupdf.fitz.Document
 import com.artifex.mupdf.fitz.PDFDocument
+import com.techflyers.compose.file.explorer.screen.viewer.document.core.PdfSecurityService
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -62,14 +63,23 @@ object MuPdfEngine {
     }
 
     /**
-     * Opens a [PDFDocument] from [uri]. Throws if the document is not a valid PDF.
+     * Opens a [PDFDocument] from [uri]. Throws if the document is not a valid PDF, or is locked and [password] doesn't open it.
      */
-    fun openPdfDocument(context: Context, uri: Uri): PDFDocument {
+    fun openPdfDocument(context: Context, uri: Uri, password: String? = null): PDFDocument {
         val doc = openDocument(context, uri)
         val pdf = doc.asPDF()
         if (pdf == null) {
             try { doc.destroy() } catch (_: Throwable) {}
             error("Document is not a PDF: $uri")
+        }
+        return unlocked(pdf, password)
+    }
+
+    /** Editing and saving a PDF that is still locked writes garbage, so refuse instead. */
+    private fun unlocked(pdf: PDFDocument, password: String?): PDFDocument {
+        if (pdf.needsPassword() && (password == null || !pdf.authenticatePassword(password))) {
+            try { pdf.destroy() } catch (_: Throwable) {}
+            throw PdfSecurityService.PasswordRequiredException()
         }
         return pdf
     }
@@ -84,7 +94,7 @@ object MuPdfEngine {
             try { doc.destroy() } catch (_: Throwable) {}
             error("Document is not a PDF: ${file.name}")
         }
-        return pdf
+        return unlocked(pdf, null)
     }
 
     inline fun <T> useDocument(context: Context, uri: Uri, block: (Document) -> T): T {
@@ -105,8 +115,8 @@ object MuPdfEngine {
         }
     }
 
-    inline fun <T> usePdfDocument(context: Context, uri: Uri, block: (PDFDocument) -> T): T {
-        val doc = openPdfDocument(context, uri)
+    inline fun <T> usePdfDocument(context: Context, uri: Uri, password: String? = null, block: (PDFDocument) -> T): T {
+        val doc = openPdfDocument(context, uri, password)
         return try {
             block(doc)
         } finally {

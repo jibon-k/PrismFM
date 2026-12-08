@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixNormal
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -104,6 +105,8 @@ import com.techflyers.compose.file.explorer.screen.viewer.document.ui.DocumentAi
 import com.techflyers.compose.file.explorer.screen.viewer.document.ui.DocumentSelectionToolbar
 import com.techflyers.compose.file.explorer.screen.viewer.document.ui.DocumentTopBar
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.CustomPdfViewerFragment
+import com.techflyers.compose.file.explorer.screen.viewer.document.core.PdfSecurityService
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.core.MuPdfEngine
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.misc.DocumentShareHelper
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.AnnotationType
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.PdfAnnotationItem
@@ -122,6 +125,8 @@ import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.PageNumb
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.PdfContentsSheet
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.ProtectPdfDialog
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.ui.dialog.SplitPdfDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -185,6 +190,7 @@ fun EnhancedPdfViewerContent(
     }
     var showContentsSheet by remember { mutableStateOf(false) }
     var outline by remember { mutableStateOf<List<PdfOutlineItem>?>(null) }
+    var outlineUri by remember { mutableStateOf<Uri?>(null) }
     var showPageNumbersDialog by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
     var showProtectDialog by remember { mutableStateOf(false) }
@@ -250,7 +256,11 @@ fun EnhancedPdfViewerContent(
         pdfFragment?.isZoomLocked = isZoomLocked
     }
 
-    suspend fun getOrCreateWorkingFile(): File = withContext(Dispatchers.IO) {
+    // Set while an edit is waiting for the user to unlock a password-protected PDF; completes with the decrypted copy.
+    var unlockRequest by remember { mutableStateOf<CompletableDeferred<File?>?>(null) }
+    var passwordCheckedPath by remember { mutableStateOf<String?>(null) }
+
+    suspend fun copyToWorkingFile(): File = withContext(Dispatchers.IO) {
         workingPdfFile?.takeIf { it.exists() && it.length() > 0 } ?: run {
             val file = File(context.cacheDir, "pdf_working_${System.currentTimeMillis()}_${fileName.substringBeforeLast('.')}.pdf")
             context.contentResolver.openInputStream(currentWorkingUri)?.use { input ->
@@ -260,6 +270,29 @@ fun EnhancedPdfViewerContent(
             }
             workingPdfFile = file
             file
+        }
+    }
+
+    /** The editable copy of the document. A locked PDF is unlocked first; if the user declines, the calling edit is cancelled. */
+    suspend fun getOrCreateWorkingFile(): File {
+        val file = copyToWorkingFile()
+        if (file.absolutePath == passwordCheckedPath) return file
+        val locked = withContext(Dispatchers.IO) {
+            runCatching { MuPdfEngine.useDocument(file) { it.needsPassword() } }.getOrDefault(false)
+        }
+        if (!locked) {
+            passwordCheckedPath = file.absolutePath
+            return file
+        }
+        val request = CompletableDeferred<File?>()
+        unlockRequest = request
+        val unlocked = request.await() ?: throw CancellationException("PDF left locked")
+        return withContext(Dispatchers.Main) {
+            workingPdfFile = unlocked
+            currentWorkingUri = Uri.fromFile(unlocked)
+            pdfFragment?.documentUri = currentWorkingUri
+            passwordCheckedPath = unlocked.absolutePath
+            unlocked
         }
     }
 
@@ -717,6 +750,44 @@ fun EnhancedPdfViewerContent(
         )
     }
 
+    // Load the outline before showing the sheet: content that grows after it opens makes the sheet jump.
+    fun openContents() {
+        scope.launch {
+            if (outlineUri != currentWorkingUri) {
+                outline = PdfOperations.readOutline(context, currentWorkingUri)
+                outlineUri = currentWorkingUri
+            }
+            showContentsSheet = true
+        }
+    }
+
+    unlockRequest?.let { request ->
+        var unlockError by remember(request) { mutableStateOf<String?>(null) }
+        PdfPasswordDialog(
+            message = "Enter the password again to edit this PDF. The edited copy will not be password-protected.",
+            error = unlockError,
+            onDismiss = {
+                unlockRequest = null
+                request.complete(null)
+            },
+            onPasswordSubmit = { password ->
+                scope.launch {
+                    val decrypted = withContext(Dispatchers.IO) {
+                        runCatching {
+                            PdfSecurityService.decryptToCache(context, Uri.fromFile(workingPdfFile!!), password)
+                        }.getOrNull()
+                    }
+                    if (decrypted != null) {
+                        unlockRequest = null
+                        request.complete(decrypted)
+                    } else {
+                        unlockError = "Incorrect password"
+                    }
+                }
+            }
+        )
+    }
+
     if (showPageNumbersDialog && workingPdfFile != null) {
         PageNumbersDialog(
             currentFile = workingPdfFile!!,
@@ -753,10 +824,6 @@ fun EnhancedPdfViewerContent(
     }
 
     if (showContentsSheet) {
-        LaunchedEffect(currentWorkingUri) {
-            outline = null
-            outline = PdfOperations.readOutline(context, currentWorkingUri)
-        }
         PdfContentsSheet(
             outline = outline,
             bookmarkedPages = bookmarkedPages.sorted(),
@@ -958,9 +1025,7 @@ fun EnhancedPdfViewerContent(
                     showProtectDialog = true
                 }
             },
-            onContentsClick = {
-                showContentsSheet = true
-            },
+            onContentsClick = { openContents() },
             onInfoClick = {
                 showInfoDialog = true
                 interactionCount++
@@ -1153,20 +1218,37 @@ fun EnhancedPdfViewerContent(
                 .padding(bottom = 24.dp)
                 .zIndex(2f)
         ) {
-            Surface(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable { showGoToPageDialog = true },
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shadowElevation = 8.dp,
-                tonalElevation = 6.dp
-            ) {
-                Text(
-                    text = "${currentPage + 1} / $totalPages",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable { showGoToPageDialog = true },
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shadowElevation = 8.dp,
+                    tonalElevation = 6.dp
+                ) {
+                    Text(
+                        text = "${currentPage + 1} / $totalPages",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { openContents() },
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shadowElevation = 8.dp,
+                    tonalElevation = 6.dp
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bookmarks,
+                        contentDescription = "Contents & Bookmarks",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(10.dp).size(20.dp)
+                    )
+                }
             }
         }
 

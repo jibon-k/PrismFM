@@ -25,10 +25,7 @@ object PdfSecurityService {
         val output = File(outputDirectory, "unlocked_${System.currentTimeMillis()}.pdf")
         try {
             if (PlatformPdf.removePassword(context, uri, password, output)) return output
-            MuPdfEngine.usePdfDocument(context, uri) { doc ->
-                if (doc.needsPassword() && !doc.authenticatePassword(password)) {
-                    throw PasswordRequiredException()
-                }
+            MuPdfEngine.usePdfDocument(context, uri, password) { doc ->
                 doc.save(output.absolutePath, "encrypt=none")
             }
         } catch (error: Exception) {
