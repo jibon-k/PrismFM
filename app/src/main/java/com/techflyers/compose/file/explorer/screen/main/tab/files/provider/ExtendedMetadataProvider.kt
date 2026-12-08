@@ -25,7 +25,8 @@ import com.techflyers.compose.file.explorer.screen.main.tab.files.shizuku.Shizuk
 import com.techflyers.compose.file.explorer.screen.main.tab.files.shizuku.ShizukuManager
 import com.techflyers.compose.file.explorer.screen.main.tab.files.ui.extractAndroidAppPackageName
 import com.techflyers.compose.file.explorer.screen.main.tab.files.zip.ArchiveManager
-import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.artifex.mupdf.fitz.Document
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.core.MuPdfEngine
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.FileInputStream
@@ -775,29 +776,44 @@ object ExtendedMetadataProvider {
             }
         }
 
-        // 2. PDFBox for PDF version, encryption, and document information dictionary
+        // 2. MuPDF for PDF version, encryption, and document information dictionary
         runCatching {
-            PDDocument.load(file).use { doc ->
+            MuPdfEngine.useDocument(file) { doc ->
                 if (fields.none { it.label == "Page Count" }) {
-                    fields += MetadataField("Page Count", doc.numberOfPages.toString())
+                    fields += MetadataField("Page Count", doc.countPages().toString())
                 }
-                fields += MetadataField("PDF Version", doc.version.toString())
-                fields += MetadataField("Encrypted", if (doc.isEncrypted) "Yes" else "No")
-                val info = doc.documentInformation
-                if (info != null) {
-                    info.title?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Title", it) }
-                    info.author?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Author", it) }
-                    info.subject?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Subject", it) }
-                    info.keywords?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Keywords", it) }
-                    info.creator?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Creator App", it) }
-                    info.producer?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("PDF Producer", it) }
-                    info.creationDate?.time?.let { fields += MetadataField("PDF Created", dateTimeFormatter.format(it)) }
-                    info.modificationDate?.time?.let { fields += MetadataField("PDF Modified", dateTimeFormatter.format(it)) }
+                val pdfVersion = doc.getMetaData(Document.META_FORMAT)
+                    ?.trim()
+                    ?.removePrefix("PDF")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: doc.asPDF()?.let { pdf ->
+                        val v = pdf.version
+                        if (v > 0) "${v / 10}.${v % 10}" else null
+                    }
+                if (!pdfVersion.isNullOrBlank()) {
+                    fields += MetadataField("PDF Version", pdfVersion)
+                }
+                val isEncrypted = doc.needsPassword() ||
+                    doc.asPDF()?.let { pdf -> !pdf.getTrailer().get("Encrypt").isNull } == true
+                fields += MetadataField("Encrypted", if (isEncrypted) "Yes" else "No")
+
+                doc.getMetaData(Document.META_INFO_TITLE)?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Title", it) }
+                doc.getMetaData(Document.META_INFO_AUTHOR)?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Author", it) }
+                doc.getMetaData(Document.META_INFO_SUBJECT)?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Subject", it) }
+                doc.getMetaData(Document.META_INFO_KEYWORDS)?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Keywords", it) }
+                doc.getMetaData(Document.META_INFO_CREATOR)?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("Creator App", it) }
+                doc.getMetaData(Document.META_INFO_PRODUCER)?.takeIf { it.isNotBlank() }?.let { fields += MetadataField("PDF Producer", it) }
+                MuPdfEngine.parsePdfDate(doc.getMetaData(Document.META_INFO_CREATIONDATE))?.let {
+                    fields += MetadataField("PDF Created", dateTimeFormatter.format(it))
+                }
+                MuPdfEngine.parsePdfDate(doc.getMetaData(Document.META_INFO_MODIFICATIONDATE))?.let {
+                    fields += MetadataField("PDF Modified", dateTimeFormatter.format(it))
                 }
             }
         }
 
-        // 3. Fallback header scan for PDF version and encryption if PDFBox failed (e.g. password-protected)
+        // 3. Fallback header scan for PDF version and encryption if MuPDF failed (e.g. password-protected)
         if (fields.none { it.label == "PDF Version" }) {
             runCatching {
                 val header = file.inputStream().bufferedReader().use { it.readLine().orEmpty() }

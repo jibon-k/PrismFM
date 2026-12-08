@@ -3,35 +3,37 @@ package com.techflyers.compose.file.explorer.screen.viewer.pdf.operations
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
-import android.graphics.Matrix as AndroidMatrix
-import android.graphics.pdf.PdfDocument as AndroidPdfDocument
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.pdf.PdfRect
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.pdmodel.PDPage
-import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
-import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
-import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
-import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor
-import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
-import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
-import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
-import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup
-import com.tom_roush.pdfbox.util.Matrix
+import com.artifex.mupdf.fitz.ColorSpace
+import com.artifex.mupdf.fitz.Font
+import com.artifex.mupdf.fitz.Image
+import com.artifex.mupdf.fitz.PDFAnnotation
+import com.artifex.mupdf.fitz.PDFDocument
+import com.artifex.mupdf.fitz.PDFGraftMap
+import com.artifex.mupdf.fitz.PDFObject
+import com.artifex.mupdf.fitz.PDFPage
+import com.artifex.mupdf.fitz.Pixmap
+import com.artifex.mupdf.fitz.Quad
+import com.artifex.mupdf.fitz.Rect
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.core.MuPdfEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
+import java.util.Locale
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class PdfStrokePoint(val x: Float, val y: Float)
 
@@ -53,10 +55,10 @@ data class PdfAnnotationItem(
     val colorArgb: Int
 )
 
-enum class CompressionLevel(val title: String, val scaleFactor: Float, val jpegQuality: Int) {
-    HIGH("High Compression (Smallest size)", 0.5f, 30),
-    RECOMMENDED("Recommended (Balanced)", 0.7f, 55),
-    LOW("Low Compression (High quality)", 0.85f, 80)
+enum class CompressionLevel(val title: String, val targetDpi: Int, val jpegQuality: Int) {
+    HIGH("High Compression (Smallest size)", 120, 58),
+    RECOMMENDED("Recommended (Balanced)", 150, 72),
+    LOW("Low Compression (High quality)", 200, 82)
 }
 
 enum class TargetImageFormat(val extension: String, val mimeType: String, val compressFormat: Bitmap.CompressFormat) {
@@ -68,23 +70,17 @@ enum class TargetImageFormat(val extension: String, val mimeType: String, val co
 object PdfOperations {
 
     private const val TAG = "PdfOperations"
-    private var isPdfBoxInitialized = false
 
-    fun ensurePdfBox(context: Context) {
-        if (!isPdfBoxInitialized) {
-            try {
-                PDFBoxResourceLoader.init(context.applicationContext)
-                isPdfBoxInitialized = true
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to initialize PDFBox", e)
-            }
-        }
-    }
+    private data class PdfPageBounds(
+        val originX: Float,
+        val originY: Float,
+        val width: Float,
+        val height: Float
+    )
 
     /**
-     * Apply highlights, underlines, and strikethroughs to [targetPdfFile].
-     * Both standard PDF annotation markup and visual content stream rendering are applied
-     * so that the annotations are permanently and immediately visible across all renderers.
+     * Apply highlights, underlines, and strikethroughs to [targetPdfFile] using native MuPDF
+     * annotations with synthesized appearance streams so they render consistently across viewers.
      */
     suspend fun applyAnnotations(
         context: Context,
@@ -92,125 +88,52 @@ object PdfOperations {
         annotations: List<PdfAnnotationItem>
     ): Boolean = withContext(Dispatchers.IO) {
         if (annotations.isEmpty()) return@withContext true
-        ensurePdfBox(context)
         val tempOut = File(targetPdfFile.parentFile, "${targetPdfFile.name}.tmp_${System.currentTimeMillis()}")
         try {
-            FileInputStream(targetPdfFile).use { input ->
-                PDDocument.load(input).use { doc ->
-                    val pageCount = doc.numberOfPages
-                    val annotationsByPage = annotations.flatMap { item ->
-                        item.bounds.map { rect -> rect to item }
-                    }.groupBy { it.first.pageNum }
+            MuPdfEngine.usePdfDocument(targetPdfFile) { doc ->
+                val pageCount = doc.countPages()
+                val annotationsByPage = annotations.flatMap { item ->
+                    item.bounds.map { rect -> rect to item }
+                }.groupBy { it.first.pageNum }
 
-                    for ((pageNum, items) in annotationsByPage) {
-                        if (pageNum !in 0 until pageCount) continue
-                        val page = doc.getPage(pageNum)
-                        val boxRect = page.cropBox ?: page.mediaBox ?: continue
-                        val pageH = boxRect.height
-
-                        PDPageContentStream(
-                            doc,
-                            page,
-                            PDPageContentStream.AppendMode.APPEND,
-                            true,
-                            true
-                        ).use { cs ->
-                            for ((rect, annotation) in items) {
-                                val pdfLeft = rect.left
-                                val pdfBottom = (pageH - rect.bottom).coerceAtLeast(0f)
-                                val pdfWidth = (rect.right - rect.left).coerceAtLeast(1f)
-                                val pdfHeight = (rect.bottom - rect.top).coerceAtLeast(1f)
-
+                for ((pageNum, items) in annotationsByPage) {
+                    if (pageNum !in 0 until pageCount) continue
+                    val page = doc.loadPage(pageNum) as? PDFPage ?: continue
+                    try {
+                        for ((rect, annotation) in items) {
+                            val annotType = when (annotation.type) {
+                                AnnotationType.HIGHLIGHT -> PDFAnnotation.TYPE_HIGHLIGHT
+                                AnnotationType.UNDERLINE -> PDFAnnotation.TYPE_UNDERLINE
+                                AnnotationType.STRIKETHROUGH -> PDFAnnotation.TYPE_STRIKE_OUT
+                            }
+                            val annot = page.createAnnotation(annotType)
+                            try {
                                 val c = AndroidColor.valueOf(annotation.colorArgb)
-                                val pdColor = PDColor(floatArrayOf(c.red(), c.green(), c.blue()), PDDeviceRGB.INSTANCE)
-
-                                cs.saveGraphicsState()
-                                when (annotation.type) {
-                                    AnnotationType.HIGHLIGHT -> {
-                                        val gs = PDExtendedGraphicsState().apply {
-                                            nonStrokingAlphaConstant = 0.38f
-                                        }
-                                        cs.setGraphicsStateParameters(gs)
-                                        cs.setNonStrokingColor(c.red(), c.green(), c.blue())
-                                        cs.addRect(pdfLeft, pdfBottom, pdfWidth, pdfHeight)
-                                        cs.fill()
-
-                                        // Standard PDF highlight annotation
-                                        val mark = PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT)
-                                        mark.setRectangle(PDRectangle(pdfLeft, pdfBottom, pdfWidth, pdfHeight))
-                                        mark.setQuadPoints(floatArrayOf(
-                                            pdfLeft, pdfBottom + pdfHeight,
-                                            pdfLeft + pdfWidth, pdfBottom + pdfHeight,
-                                            pdfLeft, pdfBottom,
-                                            pdfLeft + pdfWidth, pdfBottom
-                                        ))
-                                        mark.setColor(pdColor)
-                                        page.annotations.add(mark)
-                                    }
-
-                                    AnnotationType.UNDERLINE -> {
-                                        val gs = PDExtendedGraphicsState().apply {
-                                            strokingAlphaConstant = 0.95f
-                                        }
-                                        cs.setGraphicsStateParameters(gs)
-                                        cs.setStrokingColor(c.red(), c.green(), c.blue())
-                                        cs.setLineWidth(1.8f)
-                                        cs.moveTo(pdfLeft, pdfBottom + 2f)
-                                        cs.lineTo(pdfLeft + pdfWidth, pdfBottom + 2f)
-                                        cs.stroke()
-
-                                        // Standard PDF underline annotation
-                                        val mark = PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_UNDERLINE)
-                                        mark.setRectangle(PDRectangle(pdfLeft, pdfBottom, pdfWidth, pdfHeight))
-                                        mark.setQuadPoints(floatArrayOf(
-                                            pdfLeft, pdfBottom + pdfHeight,
-                                            pdfLeft + pdfWidth, pdfBottom + pdfHeight,
-                                            pdfLeft, pdfBottom,
-                                            pdfLeft + pdfWidth, pdfBottom
-                                        ))
-                                        mark.setColor(pdColor)
-                                        page.annotations.add(mark)
-                                    }
-
-                                    AnnotationType.STRIKETHROUGH -> {
-                                        val gs = PDExtendedGraphicsState().apply {
-                                            strokingAlphaConstant = 0.95f
-                                        }
-                                        cs.setGraphicsStateParameters(gs)
-                                        cs.setStrokingColor(c.red(), c.green(), c.blue())
-                                        cs.setLineWidth(1.8f)
-                                        cs.moveTo(pdfLeft, pdfBottom + pdfHeight * 0.42f)
-                                        cs.lineTo(pdfLeft + pdfWidth, pdfBottom + pdfHeight * 0.42f)
-                                        cs.stroke()
-
-                                        // Standard PDF strikeout annotation
-                                        val mark = PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_STRIKEOUT)
-                                        mark.setRectangle(PDRectangle(pdfLeft, pdfBottom, pdfWidth, pdfHeight))
-                                        mark.setQuadPoints(floatArrayOf(
-                                            pdfLeft, pdfBottom + pdfHeight,
-                                            pdfLeft + pdfWidth, pdfBottom + pdfHeight,
-                                            pdfLeft, pdfBottom,
-                                            pdfLeft + pdfWidth, pdfBottom
-                                        ))
-                                        mark.setColor(pdColor)
-                                        page.annotations.add(mark)
-                                    }
-                                }
-                                cs.restoreGraphicsState()
+                                annot.addQuadPoint(
+                                    Quad(
+                                        rect.left, rect.top,
+                                        rect.right, rect.top,
+                                        rect.left, rect.bottom,
+                                        rect.right, rect.bottom
+                                    )
+                                )
+                                annot.setColor(floatArrayOf(c.red(), c.green(), c.blue()))
+                                annot.setOpacity(
+                                    if (annotation.type == AnnotationType.HIGHLIGHT) 0.38f else 0.95f
+                                )
+                                annot.update()
+                            } finally {
+                                try { annot.destroy() } catch (_: Throwable) {}
                             }
                         }
+                        page.update()
+                    } finally {
+                        try { page.destroy() } catch (_: Throwable) {}
                     }
-                    FileOutputStream(tempOut).use { doc.save(it) }
                 }
+                doc.save(tempOut.absolutePath, "compress")
             }
-            if (tempOut.exists() && tempOut.length() > 0) {
-                targetPdfFile.delete()
-                tempOut.renameTo(targetPdfFile)
-                true
-            } else {
-                tempOut.delete()
-                false
-            }
+            replaceAtomically(tempOut, targetPdfFile)
         } catch (e: Exception) {
             Log.e(TAG, "applyAnnotations error", e)
             tempOut.delete()
@@ -219,74 +142,198 @@ object PdfOperations {
     }
 
     /**
-     * Compress PDF by re-sampling raster content to optimized resolution & JPEG quality.
+     * Compress PDF by downsampling/recompressing embedded raster images at [level.targetDpi]
+     * while preserving selectable vector text, fonts, and annotations, followed by MuPDF stream compaction.
      */
     suspend fun compressPdf(
         context: Context,
         sourceUri: Uri,
         destinationFile: File,
         level: CompressionLevel,
+        grayscaleScan: Boolean = false,
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): Boolean = withContext(Dispatchers.IO) {
-        val pfd = context.contentResolver.openFileDescriptor(sourceUri, "r") ?: return@withContext false
-        pfd.use { descriptor ->
-            PdfRenderer(descriptor).use { renderer ->
-                val total = renderer.pageCount
-                val outDoc = AndroidPdfDocument()
-                val matrix = AndroidMatrix()
-                val stream = ByteArrayOutputStream(256 * 1024)
-                var reusableBitmap: Bitmap? = null
+        try {
+            MuPdfEngine.usePdfDocument(context, sourceUri) { doc ->
+                val total = doc.countPages()
+                val visitedXrefs = HashSet<Int>()
 
-                try {
-                    for (i in 0 until total) {
-                        renderer.openPage(i).use { page ->
-                            val origW = page.width
-                            val origH = page.height
-                            val w = (origW * level.scaleFactor).toInt().coerceAtLeast(1)
-                            val h = (origH * level.scaleFactor).toInt().coerceAtLeast(1)
+                for (i in 0 until total) {
+                    val pageObj = doc.findPage(i)
+                    val box = readPageBox(pageObj)
+                    val maxWidthPx = (box.width / 72f * level.targetDpi).roundToInt().coerceAtLeast(1)
+                    val maxHeightPx = (box.height / 72f * level.targetDpi).roundToInt().coerceAtLeast(1)
 
-                            if (reusableBitmap == null || reusableBitmap!!.isRecycled || reusableBitmap!!.width != w || reusableBitmap!!.height != h) {
-                                reusableBitmap?.recycle()
-                                reusableBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                            }
-                            val workingBitmap = reusableBitmap!!
-                            workingBitmap.eraseColor(AndroidColor.WHITE)
+                    val resources = pageObj.getInheritable("Resources")
+                    if (!resources.isNull && resources.isDictionary) {
+                        compressResourcesImages(
+                            doc = doc,
+                            resources = resources,
+                            maxWidthPx = maxWidthPx,
+                            maxHeightPx = maxHeightPx,
+                            jpegQuality = level.jpegQuality,
+                            grayscaleScan = grayscaleScan,
+                            visitedXrefs = visitedXrefs
+                        )
+                    }
+                    onProgress?.invoke(i + 1, total)
+                }
 
-                            matrix.reset()
-                            matrix.setScale(level.scaleFactor, level.scaleFactor)
-                            page.render(workingBitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                doc.save(
+                    destinationFile.absolutePath,
+                    "compress,compress-images,compress-fonts,garbage=deduplicate,objstms"
+                )
+            }
+            destinationFile.exists() && destinationFile.length() > 0L
+        } catch (e: Exception) {
+            Log.e(TAG, "compressPdf error", e)
+            destinationFile.delete()
+            false
+        }
+    }
 
-                            stream.reset()
-                            workingBitmap.compress(Bitmap.CompressFormat.JPEG, level.jpegQuality, stream)
-                            val compressedBytes = stream.toByteArray()
-                            val compressedBitmap = BitmapFactory.decodeByteArray(compressedBytes, 0, compressedBytes.size)
-                                ?: throw IllegalStateException("Failed to compress page ${i + 1}")
+    private fun compressResourcesImages(
+        doc: PDFDocument,
+        resources: PDFObject,
+        maxWidthPx: Int,
+        maxHeightPx: Int,
+        jpegQuality: Int,
+        grayscaleScan: Boolean,
+        visitedXrefs: MutableSet<Int>
+    ) {
+        val xobjDict = resources.get("XObject")
+        if (xobjDict.isNull || !xobjDict.isDictionary) return
 
-                            val pageInfo = AndroidPdfDocument.PageInfo.Builder(origW, origH, i).create()
-                            val outPage = outDoc.startPage(pageInfo)
-                            val destRect = android.graphics.RectF(0f, 0f, origW.toFloat(), origH.toFloat())
-                            outPage.canvas.drawBitmap(compressedBitmap, null, destRect, null)
-                            outDoc.finishPage(outPage)
-                            compressedBitmap.recycle()
+        val keys = ArrayList<String>(xobjDict.size())
+        for (k in xobjDict) {
+            k.asName()?.let { keys.add(it) }
+        }
+
+        for (key in keys) {
+            val obj = xobjDict.get(key)
+            if (obj.isNull) continue
+            val xref = if (obj.isIndirect) obj.asIndirect() else 0
+            if (xref != 0 && !visitedXrefs.add(xref)) continue
+
+            val subtype = obj.get("Subtype").let { if (!it.isNull && it.isName) it.asName() else null }
+            when (subtype) {
+                "Form" -> {
+                    val nested = obj.get("Resources")
+                    if (!nested.isNull && nested.isDictionary) {
+                        compressResourcesImages(
+                            doc = doc,
+                            resources = nested,
+                            maxWidthPx = maxWidthPx,
+                            maxHeightPx = maxHeightPx,
+                            jpegQuality = jpegQuality,
+                            grayscaleScan = grayscaleScan,
+                            visitedXrefs = visitedXrefs
+                        )
+                    }
+                }
+
+                "Image" -> {
+                    val isMask = obj.get("ImageMask").let { !it.isNull && it.isBoolean && it.asBoolean() }
+                    if (isMask || !obj.get("SMask").isNull) continue
+
+                    val origW = obj.get("Width").let { if (!it.isNull && it.isNumber) it.asInteger() else 0 }
+                    val origH = obj.get("Height").let { if (!it.isNull && it.isNumber) it.asInteger() else 0 }
+                    if (origW < 64 || origH < 64) continue
+
+                    val originalStreamLen = runCatching { obj.readRawStream()?.size ?: 0 }.getOrDefault(0)
+                    var decoded: Bitmap? = null
+                    var working: Bitmap? = null
+                    try {
+                        decoded = decodePdfImageToOpaqueBitmap(doc, obj) ?: continue
+
+                        val scale = min(
+                            1f,
+                            min(maxWidthPx.toFloat() / decoded.width, maxHeightPx.toFloat() / decoded.height)
+                        )
+                        val targetW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+                        val targetH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+
+                        working = if (scale < 0.98f) {
+                            Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                        } else {
+                            decoded
                         }
-                        onProgress?.invoke(i + 1, total)
-                    }
 
-                    FileOutputStream(destinationFile).use { out ->
-                        outDoc.writeTo(out)
-                        out.flush()
+                        if (grayscaleScan) {
+                            val grayBitmap = applyGrayscaleScanClean(working)
+                            if (working !== decoded) working.recycle()
+                            working = grayBitmap
+                        }
+
+                        val jpegOut = ByteArrayOutputStream()
+                        working.compress(Bitmap.CompressFormat.JPEG, jpegQuality, jpegOut)
+                        val jpegBytes = jpegOut.toByteArray()
+
+                        if (jpegBytes.isNotEmpty() && (originalStreamLen <= 0 || jpegBytes.size < originalStreamLen)) {
+                            val replacementImage = Image(jpegBytes)
+                            try {
+                                val newObj = doc.addImage(replacementImage)
+                                if (newObj.isIndirect) {
+                                    visitedXrefs.add(newObj.asIndirect())
+                                }
+                                xobjDict.put(key, newObj)
+                            } finally {
+                                try { replacementImage.destroy() } catch (_: Throwable) {}
+                            }
+                        }
+                    } finally {
+                        if (working != null && working !== decoded) {
+                            working.recycle()
+                        }
+                        decoded?.recycle()
                     }
-                    true
-                } catch (e: Exception) {
-                    Log.e(TAG, "compressPdf error", e)
-                    destinationFile.delete()
-                    false
-                } finally {
-                    reusableBitmap?.recycle()
-                    outDoc.close()
                 }
             }
         }
+    }
+
+    private fun decodePdfImageToOpaqueBitmap(doc: PDFDocument, imgObj: PDFObject): Bitmap? {
+        var image: Image? = null
+        var pixmap: Pixmap? = null
+        var bgrPixmap: Pixmap? = null
+        return try {
+            image = doc.loadImage(imgObj)
+            pixmap = image.toPixmap()
+            if (pixmap.alpha) return null
+            bgrPixmap = pixmap.convertToColorSpace(ColorSpace.DeviceBGR, null, null, 0, true)
+            val pixels = bgrPixmap.pixels
+            val bmp = Bitmap.createBitmap(pixels, bgrPixmap.width, bgrPixmap.height, Bitmap.Config.ARGB_8888)
+            bmp.setHasAlpha(false)
+            bmp
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { bgrPixmap?.destroy() } catch (_: Throwable) {}
+            try { pixmap?.destroy() } catch (_: Throwable) {}
+            try { image?.destroy() } catch (_: Throwable) {}
+        }
+    }
+
+    internal fun applyGrayscaleScanClean(source: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val grayMatrix = ColorMatrix().apply { setSaturation(0f) }
+        val contrast = 1.25f
+        val translate = (-0.5f * contrast + 0.5f + 0.06f) * 255f
+        val contrastMatrix = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        grayMatrix.postConcat(contrastMatrix)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(grayMatrix)
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
     }
 
     /**
@@ -331,6 +378,42 @@ object PdfOperations {
     }
 
     /**
+     * Merge multiple PDF files into [destinationFile] while preserving vector text and shared resources.
+     */
+    suspend fun mergePdfs(
+        sourceFiles: List<File>,
+        destinationFile: File
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (sourceFiles.isEmpty()) return@withContext false
+        MuPdfEngine.ensureInit()
+        val outputDoc = PDFDocument()
+        try {
+            for (srcFile in sourceFiles) {
+                MuPdfEngine.usePdfDocument(srcFile) { srcDoc ->
+                    val graftMap: PDFGraftMap = outputDoc.newPDFGraftMap()
+                    try {
+                        val count = srcDoc.countPages()
+                        for (p in 0 until count) {
+                            graftMap.graftPage(-1, srcDoc, p)
+                        }
+                    } finally {
+                        try { graftMap.destroy() } catch (_: Throwable) {}
+                    }
+                }
+            }
+            if (outputDoc.countPages() == 0) return@withContext false
+            outputDoc.save(destinationFile.absolutePath, "compress,garbage=compact")
+            destinationFile.exists() && destinationFile.length() > 0L
+        } catch (e: Exception) {
+            Log.e(TAG, "mergePdfs error", e)
+            destinationFile.delete()
+            false
+        } finally {
+            try { outputDoc.destroy() } catch (_: Throwable) {}
+        }
+    }
+
+    /**
      * Reorder, rotate, or delete pages while preserving the vector & text fidelity of the document.
      */
     suspend fun organizePages(
@@ -341,37 +424,43 @@ object PdfOperations {
         destinationFile: File
     ): Boolean = withContext(Dispatchers.IO) {
         if (order.isEmpty()) return@withContext false
-        ensurePdfBox(context)
-        val outputDoc = PDDocument()
+        MuPdfEngine.ensureInit()
+        val outputDoc = PDFDocument()
         try {
-            val input = context.contentResolver.openInputStream(sourceUri) ?: return@withContext false
-            input.use { stream ->
-                PDDocument.load(stream).use { doc ->
+            MuPdfEngine.usePdfDocument(context, sourceUri) { srcDoc ->
+                val pageCount = srcDoc.countPages()
+                val graftMap = outputDoc.newPDFGraftMap()
+                try {
                     for (orig in order) {
-                        if (orig !in 0 until doc.numberOfPages) continue
-                        val srcPage = doc.getPage(orig)
-                        val imported = outputDoc.importPage(srcPage)
+                        if (orig !in 0 until pageCount) continue
+                        val srcRotate = srcDoc.findPage(orig).getInheritable("Rotate")
+                            .let { if (!it.isNull && it.isInteger) it.asInteger() else 0 }
+                        graftMap.graftPage(-1, srcDoc, orig)
                         val extraRotation = rotationByOriginalIndex[orig] ?: 0
                         if (extraRotation != 0) {
-                            imported.rotation = (((srcPage.rotation + extraRotation) % 360) + 360) % 360
+                            val newRotate = (((srcRotate + extraRotation) % 360) + 360) % 360
+                            val destPage = outputDoc.findPage(outputDoc.countPages() - 1)
+                            destPage.put("Rotate", newRotate)
                         }
                     }
-                    if (outputDoc.numberOfPages == 0) return@withContext false
-                    FileOutputStream(destinationFile).use { outputDoc.save(it) }
+                } finally {
+                    try { graftMap.destroy() } catch (_: Throwable) {}
                 }
+                if (outputDoc.countPages() == 0) return@withContext false
+                outputDoc.save(destinationFile.absolutePath, "compress,garbage=compact")
             }
-            true
+            destinationFile.exists() && destinationFile.length() > 0L
         } catch (e: Exception) {
             Log.e(TAG, "organizePages error", e)
             destinationFile.delete()
             false
         } finally {
-            outputDoc.close()
+            try { outputDoc.destroy() } catch (_: Throwable) {}
         }
     }
 
     /**
-     * Apply a repeated text watermark on all pages of the PDF.
+     * Apply a centered text watermark on all pages of the PDF.
      */
     suspend fun applyWatermark(
         context: Context,
@@ -384,50 +473,78 @@ object PdfOperations {
     ): Boolean = withContext(Dispatchers.IO) {
         val sanitized = text.trim()
         if (sanitized.isEmpty()) return@withContext false
-        ensurePdfBox(context)
         val c = AndroidColor.valueOf(colorArgb)
         val alpha = opacity.coerceIn(0.05f, 1f)
 
         try {
-            val input = context.contentResolver.openInputStream(sourceUri) ?: return@withContext false
-            input.use { stream ->
-                PDDocument.load(stream).use { doc ->
-                    val font = PDType1Font.HELVETICA_BOLD
-                    for (i in 0 until doc.numberOfPages) {
-                        val page = doc.getPage(i)
-                        val boxRect = page.cropBox ?: page.mediaBox ?: continue
-                        val w = boxRect.width
-                        val h = boxRect.height
-                        val originX = boxRect.lowerLeftX
-                        val originY = boxRect.lowerLeftY
-
-                        val fontSize = (min(w, h) * 0.11f).coerceIn(18f, 120f)
-                        val textWidth = font.getStringWidth(sanitized) / 1000f * fontSize
-                        val cx = originX + w / 2f
-                        val cy = originY + h / 2f
-
-                        PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                            cs.saveGraphicsState()
-                            val gs = PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = alpha }
-                            cs.setGraphicsStateParameters(gs)
-                            cs.setNonStrokingColor(c.red(), c.green(), c.blue())
-                            cs.beginText()
-                            cs.setFont(font, fontSize)
-                            if (diagonal) {
-                                cs.setTextMatrix(Matrix.getRotateInstance(Math.toRadians(45.0), cx, cy))
-                                cs.newLineAtOffset(-textWidth / 2f, -fontSize / 2.6f)
-                            } else {
-                                cs.newLineAtOffset(cx - textWidth / 2f, cy - fontSize / 2.6f)
-                            }
-                            runCatching { cs.showText(sanitized) }
-                            cs.endText()
-                            cs.restoreGraphicsState()
-                        }
+            MuPdfEngine.usePdfDocument(context, sourceUri) { doc ->
+                val font = Font("Helvetica-Bold")
+                try {
+                    val fontObj = doc.addSimpleFont(font, Font.SIMPLE_ENCODING_LATIN)
+                    val gsDict = doc.newDictionary().apply {
+                        put("Type", doc.newName("ExtGState"))
+                        put("ca", alpha)
+                        put("CA", alpha)
                     }
-                    FileOutputStream(destinationFile).use { doc.save(it) }
+                    val gsObj = doc.addObject(gsDict)
+
+                    val pageCount = doc.countPages()
+                    val escapedText = escapePdfLiteralString(sanitized)
+
+                    for (i in 0 until pageCount) {
+                        val pageObj = doc.findPage(i)
+                        val box = readPageBox(pageObj)
+                        val fontSize = (min(box.width, box.height) * 0.11f).coerceIn(18f, 120f)
+
+                        var emWidth = 0f
+                        for (ch in sanitized) {
+                            val gid = font.encodeCharacter(ch.code)
+                            emWidth += font.advanceGlyph(gid)
+                        }
+                        val textWidth = if (emWidth > 0f) emWidth * fontSize else sanitized.length * fontSize * 0.56f
+
+                        val cx = box.originX + box.width / 2f
+                        val cy = box.originY + box.height / 2f
+                        val baselineOffset = fontSize / 2.6f
+
+                        val resources = ensureOwnResources(doc, pageObj)
+                        val fontDict = ensureSubDict(doc, resources, "Font")
+                        fontDict.put("PrismWmFont", fontObj)
+                        val gsResDict = ensureSubDict(doc, resources, "ExtGState")
+                        gsResDict.put("PrismWmGs", gsObj)
+
+                        val tm = if (diagonal) {
+                            val rad = Math.toRadians(45.0)
+                            val cosA = cos(rad).toFloat()
+                            val sinA = sin(rad).toFloat()
+                            val dx = -textWidth / 2f
+                            val dy = -baselineOffset
+                            val tx = cx + dx * cosA - dy * sinA
+                            val ty = cy + dx * sinA + dy * cosA
+                            String.format(
+                                Locale.US,
+                                "%.5f %.5f %.5f %.5f %.2f %.2f Tm",
+                                cosA, sinA, -sinA, cosA, tx, ty
+                            )
+                        } else {
+                            val tx = cx - textWidth / 2f
+                            val ty = cy - baselineOffset
+                            String.format(Locale.US, "1 0 0 1 %.2f %.2f Tm", tx, ty)
+                        }
+
+                        val contentStr = String.format(
+                            Locale.US,
+                            "q\n/PrismWmGs gs\n%.4f %.4f %.4f rg\nBT\n/PrismWmFont %.2f Tf\n%s\n(%s) Tj\nET\nQ\n",
+                            c.red(), c.green(), c.blue(), fontSize, tm, escapedText
+                        )
+                        appendPageContentStream(doc, pageObj, contentStr)
+                    }
+                    doc.save(destinationFile.absolutePath, "compress")
+                } finally {
+                    try { font.destroy() } catch (_: Throwable) {}
                 }
             }
-            true
+            destinationFile.exists() && destinationFile.length() > 0L
         } catch (e: Exception) {
             Log.e(TAG, "applyWatermark error", e)
             destinationFile.delete()
@@ -447,35 +564,55 @@ object PdfOperations {
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): Boolean = withContext(Dispatchers.IO) {
         if (imageUris.isEmpty()) return@withContext false
-        ensurePdfBox(context)
-        val doc = PDDocument()
+        MuPdfEngine.ensureInit()
+        val doc = PDFDocument()
         var pagesAdded = 0
         try {
             imageUris.forEachIndexed { index, uri ->
                 val bitmap = decodeBitmap(context, uri) ?: return@forEachIndexed
                 val finalBitmap = flattenAlphaToWhite(bitmap)
                 try {
-                    val pdImage = JPEGFactory.createFromImage(doc, finalBitmap, jpegQuality / 100f)
-                    val page = if (fitToA4) {
-                        PDPage(PDRectangle.A4)
-                    } else {
-                        PDPage(PDRectangle(finalBitmap.width.toFloat(), finalBitmap.height.toFloat()))
-                    }
-                    doc.addPage(page)
+                    val jpegStream = ByteArrayOutputStream()
+                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(10, 100), jpegStream)
+                    val jpegBytes = jpegStream.toByteArray()
+                    val imgW = finalBitmap.width.toFloat()
+                    val imgH = finalBitmap.height.toFloat()
 
-                    PDPageContentStream(doc, page).use { content ->
-                        val box = page.mediaBox
-                        if (fitToA4) {
-                            val scale = minOf(box.width / finalBitmap.width, box.height / finalBitmap.height)
-                            val w = finalBitmap.width * scale
-                            val h = finalBitmap.height * scale
-                            val x = (box.width - w) / 2f
-                            val y = (box.height - h) / 2f
-                            content.drawImage(pdImage, x, y, w, h)
-                        } else {
-                            content.drawImage(pdImage, 0f, 0f, box.width, box.height)
-                        }
+                    val pageW = if (fitToA4) 595f else imgW
+                    val pageH = if (fitToA4) 842f else imgH
+                    val drawW: Float
+                    val drawH: Float
+                    val drawX: Float
+                    val drawY: Float
+                    if (fitToA4) {
+                        val scale = minOf(pageW / imgW, pageH / imgH)
+                        drawW = imgW * scale
+                        drawH = imgH * scale
+                        drawX = (pageW - drawW) / 2f
+                        drawY = (pageH - drawH) / 2f
+                    } else {
+                        drawW = pageW
+                        drawH = pageH
+                        drawX = 0f
+                        drawY = 0f
                     }
+
+                    val image = Image(jpegBytes)
+                    try {
+                        val imageObj = doc.addImage(image)
+                        val xobjDict = doc.newDictionary().apply { put("Im0", imageObj) }
+                        val resources = doc.newDictionary().apply { put("XObject", xobjDict) }
+                        val contents = String.format(
+                            Locale.US,
+                            "q\n%.2f 0 0 %.2f %.2f %.2f cm\n/Im0 Do\nQ\n",
+                            drawW, drawH, drawX, drawY
+                        )
+                        val pageObj = doc.addPage(Rect(0f, 0f, pageW, pageH), 0, resources, contents)
+                        doc.insertPage(-1, pageObj)
+                    } finally {
+                        try { image.destroy() } catch (_: Throwable) {}
+                    }
+
                     pagesAdded++
                     onProgress?.invoke(index + 1, imageUris.size)
                 } finally {
@@ -487,14 +624,14 @@ object PdfOperations {
             }
 
             if (pagesAdded == 0) return@withContext false
-            FileOutputStream(destinationFile).use { doc.save(it) }
-            true
+            doc.save(destinationFile.absolutePath, "compress")
+            destinationFile.exists() && destinationFile.length() > 0L
         } catch (e: Exception) {
             Log.e(TAG, "imagesToPdf error", e)
             destinationFile.delete()
             false
         } finally {
-            doc.close()
+            try { doc.destroy() } catch (_: Throwable) {}
         }
     }
 
@@ -505,9 +642,9 @@ object PdfOperations {
     fun flattenAlphaToWhite(bitmap: Bitmap): Bitmap {
         if (!bitmap.hasAlpha()) return bitmap
         val whiteBitmap = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(whiteBitmap)
+        val canvas = Canvas(whiteBitmap)
         canvas.drawColor(AndroidColor.WHITE)
-        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         canvas.drawBitmap(bitmap, 0f, 0f, paint)
         return whiteBitmap
     }
@@ -557,7 +694,7 @@ object PdfOperations {
 
     /**
      * Stamp an image or signature bitmap onto a specific page of [targetPdfFile].
-     * Coordinates (pdfX, pdfY) are in standard PDF points from lower-left of the page.
+     * Coordinates (pdfX, pdfY) are in top-left PDF points matching `androidx.pdf` view coordinates.
      */
     suspend fun stampBitmap(
         context: Context,
@@ -569,32 +706,39 @@ object PdfOperations {
         widthPdf: Float,
         heightPdf: Float
     ): Boolean = withContext(Dispatchers.IO) {
-        ensurePdfBox(context)
         val tempOut = File(targetPdfFile.parentFile, "${targetPdfFile.name}.tmp_stamp_${System.currentTimeMillis()}")
         try {
-            FileInputStream(targetPdfFile).use { input ->
-                PDDocument.load(input).use { doc ->
-                    if (pageIndex !in 0 until doc.numberOfPages) return@withContext false
-                    val page = doc.getPage(pageIndex)
-                    val boxRect = page.cropBox ?: page.mediaBox ?: return@withContext false
-                    val pageH = boxRect.height
-                    val bottomY = (pageH - pdfY - heightPdf).coerceAtLeast(0f)
-                    val pdImage = LosslessFactory.createFromImage(doc, bitmap)
+            val pngStream = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, pngStream)
+            val pngBytes = pngStream.toByteArray()
 
-                    PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                        cs.drawImage(pdImage, pdfX, bottomY, widthPdf, heightPdf)
-                    }
-                    FileOutputStream(tempOut).use { doc.save(it) }
+            MuPdfEngine.usePdfDocument(targetPdfFile) { doc ->
+                if (pageIndex !in 0 until doc.countPages()) return@withContext false
+                val pageObj = doc.findPage(pageIndex)
+                val box = readPageBox(pageObj)
+                val drawX = box.originX + pdfX
+                val drawY = box.originY + (box.height - pdfY - heightPdf).coerceAtLeast(0f)
+
+                val image = Image(pngBytes)
+                try {
+                    val imageObj = doc.addImage(image)
+                    val resources = ensureOwnResources(doc, pageObj)
+                    val xobjDict = ensureSubDict(doc, resources, "XObject")
+                    val imgKey = "PrismStamp_${System.currentTimeMillis()}"
+                    xobjDict.put(imgKey, imageObj)
+
+                    val contentStr = String.format(
+                        Locale.US,
+                        "q\n%.2f 0 0 %.2f %.2f %.2f cm\n/%s Do\nQ\n",
+                        widthPdf, heightPdf, drawX, drawY, imgKey
+                    )
+                    appendPageContentStream(doc, pageObj, contentStr)
+                } finally {
+                    try { image.destroy() } catch (_: Throwable) {}
                 }
+                doc.save(tempOut.absolutePath, "compress")
             }
-            if (tempOut.exists() && tempOut.length() > 0) {
-                targetPdfFile.delete()
-                tempOut.renameTo(targetPdfFile)
-                true
-            } else {
-                tempOut.delete()
-                false
-            }
+            replaceAtomically(tempOut, targetPdfFile)
         } catch (e: Exception) {
             Log.e(TAG, "stampBitmap error", e)
             tempOut.delete()
@@ -604,7 +748,7 @@ object PdfOperations {
 
     /**
      * Add drawn pen strokes onto a specific page of [targetPdfFile].
-     * Coordinates are in standard PDF points from lower-left of the page.
+     * Coordinates are in top-left PDF points matching `androidx.pdf` view coordinates.
      */
     suspend fun addStrokes(
         context: Context,
@@ -613,56 +757,110 @@ object PdfOperations {
         strokes: List<PdfStrokeItem>
     ): Boolean = withContext(Dispatchers.IO) {
         if (strokes.isEmpty()) return@withContext true
-        ensurePdfBox(context)
         val tempOut = File(targetPdfFile.parentFile, "${targetPdfFile.name}.tmp_strokes_${System.currentTimeMillis()}")
         try {
-            FileInputStream(targetPdfFile).use { input ->
-                PDDocument.load(input).use { doc ->
-                    if (pageIndex !in 0 until doc.numberOfPages) return@withContext false
-                    val page = doc.getPage(pageIndex)
-                    val boxRect = page.cropBox ?: page.mediaBox ?: return@withContext false
-                    val pageH = boxRect.height
-
-                    PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                        for (stroke in strokes) {
-                            if (stroke.points.size < 2) continue
-                            val c = AndroidColor.valueOf(stroke.colorArgb)
-                            cs.saveGraphicsState()
-                            val gs = PDExtendedGraphicsState().apply {
-                                strokingAlphaConstant = c.alpha()
+            MuPdfEngine.usePdfDocument(targetPdfFile) { doc ->
+                if (pageIndex !in 0 until doc.countPages()) return@withContext false
+                val page = doc.loadPage(pageIndex) as? PDFPage ?: return@withContext false
+                try {
+                    for (stroke in strokes) {
+                        if (stroke.points.size < 2) continue
+                        val c = AndroidColor.valueOf(stroke.colorArgb)
+                        val annot = page.createAnnotation(PDFAnnotation.TYPE_INK)
+                        try {
+                            annot.addInkListStroke()
+                            for (pt in stroke.points) {
+                                annot.addInkListStrokeVertex(pt.x, pt.y)
                             }
-                            cs.setGraphicsStateParameters(gs)
-                            cs.setStrokingColor(c.red(), c.green(), c.blue())
-                            cs.setLineWidth(stroke.strokeWidth)
-                            cs.setLineCapStyle(1)  // round cap
-                            cs.setLineJoinStyle(1) // round join
-
-                            val p0 = stroke.points.first()
-                            val pdfY0 = (pageH - p0.y).coerceAtLeast(0f)
-                            cs.moveTo(p0.x, pdfY0)
-
-                            for (i in 1 until stroke.points.size) {
-                                val pt = stroke.points[i]
-                                val pdfY = (pageH - pt.y).coerceAtLeast(0f)
-                                cs.lineTo(pt.x, pdfY)
-                            }
-                            cs.stroke()
-                            cs.restoreGraphicsState()
+                            annot.setColor(floatArrayOf(c.red(), c.green(), c.blue()))
+                            annot.setOpacity(c.alpha())
+                            annot.setBorderWidth(stroke.strokeWidth)
+                            annot.update()
+                        } finally {
+                            try { annot.destroy() } catch (_: Throwable) {}
                         }
                     }
-                    FileOutputStream(tempOut).use { doc.save(it) }
+                    page.update()
+                } finally {
+                    try { page.destroy() } catch (_: Throwable) {}
                 }
+                doc.save(tempOut.absolutePath, "compress")
             }
-            if (tempOut.exists() && tempOut.length() > 0) {
-                targetPdfFile.delete()
-                tempOut.renameTo(targetPdfFile)
-                true
-            } else {
-                tempOut.delete()
-                false
-            }
+            replaceAtomically(tempOut, targetPdfFile)
         } catch (e: Exception) {
             Log.e(TAG, "addStrokes error", e)
+            tempOut.delete()
+            false
+        }
+    }
+
+    private fun readPageBox(pageObj: PDFObject): PdfPageBounds {
+        val boxObj = pageObj.getInheritable("CropBox").takeIf { !it.isNull && it.isArray && it.size() >= 4 }
+            ?: pageObj.getInheritable("MediaBox").takeIf { !it.isNull && it.isArray && it.size() >= 4 }
+            ?: return PdfPageBounds(0f, 0f, 595f, 842f)
+        val x0 = boxObj.get(0).asFloat()
+        val y0 = boxObj.get(1).asFloat()
+        val x1 = boxObj.get(2).asFloat()
+        val y1 = boxObj.get(3).asFloat()
+        val minX = minOf(x0, x1)
+        val minY = minOf(y0, y1)
+        val w = kotlin.math.abs(x1 - x0).coerceAtLeast(1f)
+        val h = kotlin.math.abs(y1 - y0).coerceAtLeast(1f)
+        return PdfPageBounds(minX, minY, w, h)
+    }
+
+    private fun ensureOwnResources(doc: PDFDocument, pageObj: PDFObject): PDFObject {
+        val direct = pageObj.get("Resources")
+        if (!direct.isNull && direct.isDictionary) return direct
+        val newRes = doc.newDictionary()
+        val inherited = pageObj.getInheritable("Resources")
+        if (!inherited.isNull && inherited.isDictionary) {
+            for (k in inherited) {
+                k.asName()?.let { name -> newRes.put(name, inherited.get(name)) }
+            }
+        }
+        pageObj.put("Resources", newRes)
+        return newRes
+    }
+
+    private fun ensureSubDict(doc: PDFDocument, parent: PDFObject, key: String): PDFObject {
+        val existing = parent.get(key)
+        if (!existing.isNull && existing.isDictionary) return existing
+        val sub = doc.newDictionary()
+        parent.put(key, sub)
+        return sub
+    }
+
+    private fun appendPageContentStream(doc: PDFDocument, pageObj: PDFObject, contentStr: String) {
+        val newStream = doc.addStream(contentStr)
+        val existing = pageObj.get("Contents")
+        when {
+            existing.isNull -> pageObj.put("Contents", newStream)
+            existing.isArray -> existing.push(newStream)
+            else -> {
+                val arr = doc.newArray()
+                arr.push(existing)
+                arr.push(newStream)
+                pageObj.put("Contents", arr)
+            }
+        }
+    }
+
+    private fun escapePdfLiteralString(input: String): String = buildString(input.length) {
+        for (ch in input) {
+            when (ch) {
+                '\\', '(', ')' -> append('\\').append(ch)
+                '\r', '\n', '\t' -> append(' ')
+                else -> append(if (ch.code in 32..126) ch else ' ')
+            }
+        }
+    }
+
+    private fun replaceAtomically(tempOut: File, targetFile: File): Boolean {
+        return if (tempOut.exists() && tempOut.length() > 0L) {
+            targetFile.delete()
+            tempOut.renameTo(targetFile)
+        } else {
             tempOut.delete()
             false
         }

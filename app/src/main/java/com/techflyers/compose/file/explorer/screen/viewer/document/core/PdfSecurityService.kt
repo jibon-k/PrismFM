@@ -2,47 +2,40 @@ package com.techflyers.compose.file.explorer.screen.viewer.document.core
 
 import android.content.Context
 import android.net.Uri
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.techflyers.compose.file.explorer.screen.viewer.pdf.core.MuPdfEngine
 import java.io.File
 
 object PdfSecurityService {
 
     class PasswordRequiredException : IllegalStateException("PDF password required")
 
-    private fun ensurePdfBox(context: Context) {
-        try {
-            PDFBoxResourceLoader.init(context.applicationContext)
-        } catch (_: Exception) {}
-    }
-
     fun isPasswordProtected(context: Context, uri: Uri): Boolean {
         PlatformPdf.needsPassword(context, uri)?.let { return it }
-        ensurePdfBox(context)
         return try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                PDDocument.load(stream).use { document -> document.isEncrypted }
-            } ?: false
+            MuPdfEngine.useDocument(context, uri) { doc ->
+                doc.needsPassword()
+            }
         } catch (error: Exception) {
             if (isPasswordError(error)) true else throw error
         }
     }
 
     fun decryptToCache(context: Context, uri: Uri, password: String): File {
-        ensurePdfBox(context)
         val outputDirectory = File(context.cacheDir, "decrypted_pdfs").apply { mkdirs() }
         val output = File(outputDirectory, "unlocked_${System.currentTimeMillis()}.pdf")
         try {
             if (PlatformPdf.removePassword(context, uri, password, output)) return output
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                PDDocument.load(input, password).use { document ->
-                    document.setAllSecurityToBeRemoved(true)
-                    output.outputStream().use { document.save(it) }
+            MuPdfEngine.usePdfDocument(context, uri) { doc ->
+                if (doc.needsPassword() && !doc.authenticatePassword(password)) {
+                    throw PasswordRequiredException()
                 }
-            } ?: throw IllegalStateException("Unable to read PDF")
+                doc.save(output.absolutePath, "encrypt=none")
+            }
         } catch (error: Exception) {
             output.delete()
-            if (isPasswordError(error)) throw PasswordRequiredException()
+            if (error is PasswordRequiredException || isPasswordError(error)) {
+                throw PasswordRequiredException()
+            }
             throw error
         }
         return output
@@ -52,7 +45,7 @@ object PdfSecurityService {
         var current: Throwable? = error
         while (current != null) {
             val message = current.message.orEmpty()
-            if (current is com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException ||
+            if (current is PasswordRequiredException ||
                 message.contains("password", ignoreCase = true) ||
                 message.contains("encrypted", ignoreCase = true)
             ) {

@@ -36,7 +36,6 @@ zoomableImageCoil3 = "0.19.0"
 commonmark = "0.33.0"
 okhttp = "5.5.1"
 onnxruntime = "1.23.2" # 1.24+ roughly doubles the native library (+9 MB APK) for little gain with the small MiniLM model
-pdfbox-android = "2.0.27.0"
 sshj = "0.41.2"
 mlkit-text-recognition = "16.0.1"
 commonsCompress = "1.28.0"
@@ -80,7 +79,6 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
-pdfbox = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox-android" }
 sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor", version.ref = "soraEditor" }
 sora-editor-language-java = { group = "io.github.Rosemoe.sora-editor", name = "language-java", version.ref = "soraEditor" }
 sora-editor-language-textmate = { group = "io.github.Rosemoe.sora-editor", name = "language-textmate", version.ref = "soraEditor" }

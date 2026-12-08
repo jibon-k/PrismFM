@@ -27,8 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.techflyers.compose.file.explorer.R
 import com.techflyers.compose.file.explorer.common.ui.FilenameExtensionInput
+import com.techflyers.compose.file.explorer.screen.viewer.document.core.PdfSecurityService
 import com.techflyers.compose.file.explorer.screen.viewer.pdf.operations.PdfToMarkdown
-import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,7 +73,7 @@ fun PdfToMarkdownDialog(
                 onSaved(savedName)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: InvalidPasswordException) {
+            } catch (_: PdfSecurityService.PasswordRequiredException) {
                 error = context.getString(R.string.markdown_export_locked)
             } catch (e: Exception) {
                 error = context.getString(R.string.markdown_export_failed, e.message ?: e.javaClass.simpleName)

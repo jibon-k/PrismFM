@@ -616,7 +616,44 @@ fun EnhancedPdfViewerContent(
                     hasUnsavedChanges = true
                     Toast.makeText(context, "PDF compressed", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "Compressed copy saved", Toast.LENGTH_SHORT).show()
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            val targetDir = DocumentShareHelper.resolveTargetDirectory(context, effectiveSourceUri)
+                            val destFile = generateSequence(1) { it + 1 }
+                                .map { index ->
+                                    val suffix = if (index == 1) " (Compressed)" else " (Compressed $index)"
+                                    File(targetDir, "$authenticBaseName$suffix.pdf")
+                                }
+                                .first { !it.exists() }
+                            compressedFile.copyTo(destFile, overwrite = true)
+                            if (!destFile.exists() || destFile.length() <= 0L) {
+                                error("Compressed file is empty")
+                            }
+                            runCatching { compressedFile.delete() }
+                            MediaScannerConnection.scanFile(
+                                context,
+                                arrayOf(destFile.absolutePath),
+                                arrayOf("application/pdf"),
+                                null
+                            )
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    context,
+                                    "Saved copy to ${destFile.parentFile?.name ?: "folder"}: ${destFile.name}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        } catch (e: Exception) {
+                            runCatching { compressedFile.delete() }
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    context,
+                                    "Save copy failed: ${e.message}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
                 }
             },
             onDismiss = { showCompressDialog = false }

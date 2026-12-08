@@ -46,9 +46,7 @@
 
 -keepnames interface * { *; }
 
-# Suppress warnings from missing classes in PDFBox and SSHJ/EdDSA
--dontwarn com.gemalto.jp2.JP2Decoder
--dontwarn com.gemalto.jp2.JP2Encoder
+# Suppress warnings from missing classes in SSHJ/EdDSA
 -dontwarn sun.security.x509.X509Key
 
 # BouncyCastle Cryptographic Provider (required for SSHJ KeyPairGenerator and Ciphers)
@@ -82,3 +80,6 @@
 # Media3 & NextLib FFmpeg JNI Decoders
 -keep class io.github.anilbeesetti.nextlib.media3ext.** { *; }
 -keep class androidx.media3.decoder.** { *; }
+
+# MuPDF Fitz JNI bindings
+-keep class com.artifex.mupdf.fitz.** { *; }

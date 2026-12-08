@@ -12,9 +12,9 @@ import java.io.File
 
 /**
  * Read-only PDF jobs through Android's own PDF engine (pdfium, `android.graphics.pdf`), which is much
- * faster and lighter than loading the whole document into PDFBox. Its text, search and password APIs
- * exist from API 35; below that every function returns null and callers fall back to PDFBox.
- * Writing jobs (annotate, watermark, merge, organize) stay on PDFBox.
+ * faster and lighter than loading the whole document into MuPDF. Its text, search and password APIs
+ * exist from API 35; below that every function returns null and callers fall back to MuPDF.
+ * Writing jobs (annotate, watermark, merge, organize) use MuPDF.
  */
 object PlatformPdf {
 
@@ -45,7 +45,7 @@ object PlatformPdf {
 
     /**
      * Writes an unprotected copy of the document to [output].
-     * @return false if unsupported, the password is wrong, or pdfium can't handle the encryption: let PDFBox try
+     * @return false if unsupported, the password is wrong, or pdfium can't handle the encryption: let MuPDF try
      */
     fun removePassword(context: Context, uri: Uri, password: String, output: File): Boolean {
         if (!supported) return false

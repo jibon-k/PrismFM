@@ -125,6 +125,7 @@ dependencies {
 
     // Local/File-based dependencies
     implementation(files("libs/APKEditor.jar"))
+    implementation(files("libs/mupdf-fitz-slim.aar"))
 
     // AndroidX - Core & Lifecycle
     implementation(libs.androidx.activity.compose)
@@ -189,9 +190,6 @@ dependencies {
 
     // ONNX Runtime (FileAI Semantic Search)
     implementation(libs.onnxruntime.android)
-
-    // PDF Text Extraction & Decryption (kept for password handling + reflow)
-    implementation(libs.pdfbox)
 
     // Jetpack PDF viewer — native text selection + native Find-in-document
     implementation("androidx.pdf:pdf-viewer-fragment:1.0.0-beta01")
