@@ -93,6 +93,8 @@ android {
 
     packaging {
         jniLibs.useLegacyPackaging = true
+        // The universal APK takes every ABI its dependencies ship; keep 32-bit x86 out of it too.
+        jniLibs.excludes += "**/x86/*.so"
     }
 
     splits {
@@ -103,7 +105,8 @@ android {
             val abisProp = providers.gradleProperty("abis").orNull
             val buildAllAbis = abisProp == "all" || (abisProp == null && System.getenv("CI") == "true")
             val abis = when {
-                buildAllAbis -> listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+                // No 32-bit x86: lib7za.so and libtectonic.so have no x86 build
+                buildAllAbis -> listOf("armeabi-v7a", "arm64-v8a", "x86_64")
                 abisProp != null -> abisProp.split(",")
                 else -> listOf("arm64-v8a")
             }

@@ -248,7 +248,7 @@ fun AppInfoDialog(
                                     val downloadUrl = Build.SUPPORTED_ABIS
                                         .firstNotNullOfOrNull { abi ->
                                             newUpdate.assets.firstOrNull {
-                                                it.name.endsWith(".apk", ignoreCase = true) && it.name.contains(abi, ignoreCase = true)
+                                                it.name.endsWith("-$abi.apk", ignoreCase = true)
                                             }
                                         }?.browserDownloadUrl
                                         ?: newUpdate.assets.firstOrNull {

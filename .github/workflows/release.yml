@@ -71,7 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           apks=()
-          for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
             src="app/build/outputs/apk/release/app-${abi}-release.apk"
             if [ -f "$src" ]; then
               dst="PrismFM-$GITHUB_REF_NAME-${abi}.apk"

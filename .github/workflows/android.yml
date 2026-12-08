@@ -123,7 +123,7 @@ jobs:
       - name: Build pre-release APKs
         run: ./gradlew --no-daemon --stacktrace assemblePreRelease -Pabis=all
 
-      # Same APK set as a tagged release: arm64-v8a, armeabi-v7a, x86_64, x86 and universal.
+      # Same APK set as a tagged release: arm64-v8a, armeabi-v7a, x86_64 and universal.
       - name: Upload pre-release APKs
         uses: actions/upload-artifact@v7
         with:
