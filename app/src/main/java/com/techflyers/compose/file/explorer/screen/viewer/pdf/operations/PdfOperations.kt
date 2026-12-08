@@ -12,6 +12,7 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.util.Log
 import androidx.pdf.PdfRect
+import com.artifex.mupdf.fitz.Buffer
 import com.artifex.mupdf.fitz.ColorSpace
 import com.artifex.mupdf.fitz.Font
 import com.artifex.mupdf.fitz.Image
@@ -154,12 +155,22 @@ object PdfOperations {
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): Boolean = withContext(Dispatchers.IO) {
         try {
+            val sourceSize = querySourceSize(context, sourceUri)
             MuPdfEngine.usePdfDocument(context, sourceUri) { doc ->
+                val root = doc.getTrailer().get("Root")
+                if (!root.isNull && root.isDictionary) {
+                    root.delete("PieceInfo")
+                }
+
                 val total = doc.countPages()
                 val visitedXrefs = HashSet<Int>()
 
                 for (i in 0 until total) {
                     val pageObj = doc.findPage(i)
+                    if (!pageObj.isNull && pageObj.isDictionary) {
+                        pageObj.delete("PieceInfo")
+                        pageObj.delete("Thumb")
+                    }
                     val box = readPageBox(pageObj)
                     val maxWidthPx = (box.width / 72f * level.targetDpi).roundToInt().coerceAtLeast(1)
                     val maxHeightPx = (box.height / 72f * level.targetDpi).roundToInt().coerceAtLeast(1)
@@ -183,6 +194,11 @@ object PdfOperations {
                     destinationFile.absolutePath,
                     "compress,compress-images,compress-fonts,garbage=deduplicate,objstms"
                 )
+            }
+            if (!grayscaleScan && sourceSize > 0L && destinationFile.exists() && destinationFile.length() > sourceSize) {
+                if (copySourceToFile(context, sourceUri, destinationFile)) {
+                    return@withContext destinationFile.exists() && destinationFile.length() > 0L
+                }
             }
             destinationFile.exists() && destinationFile.length() > 0L
         } catch (e: Exception) {
@@ -218,6 +234,9 @@ object PdfOperations {
             val subtype = obj.get("Subtype").let { if (!it.isNull && it.isName) it.asName() else null }
             when (subtype) {
                 "Form" -> {
+                    if (obj.isDictionary) {
+                        obj.delete("PieceInfo")
+                    }
                     val nested = obj.get("Resources")
                     if (!nested.isNull && nested.isDictionary) {
                         compressResourcesImages(
@@ -234,17 +253,22 @@ object PdfOperations {
 
                 "Image" -> {
                     val isMask = obj.get("ImageMask").let { !it.isNull && it.isBoolean && it.asBoolean() }
-                    if (isMask || !obj.get("SMask").isNull) continue
+                    if (isMask || !obj.get("SMask").isNull || !obj.get("Mask").isNull) continue
 
                     val origW = obj.get("Width").let { if (!it.isNull && it.isNumber) it.asInteger() else 0 }
                     val origH = obj.get("Height").let { if (!it.isNull && it.isNumber) it.asInteger() else 0 }
                     if (origW < 64 || origH < 64) continue
 
-                    val originalStreamLen = runCatching { obj.readRawStream()?.size ?: 0 }.getOrDefault(0)
+                    val declaredLength = obj.get("Length").let { if (!it.isNull && it.isNumber) it.asInteger() else 0 }
+                    val originalStreamLen = if (declaredLength > 0) {
+                        declaredLength
+                    } else {
+                        runCatching { obj.readRawStream()?.size ?: 0 }.getOrDefault(0)
+                    }
                     var decoded: Bitmap? = null
                     var working: Bitmap? = null
                     try {
-                        decoded = decodePdfImageToOpaqueBitmap(doc, obj) ?: continue
+                        decoded = decodePdfImageToOpaqueBitmap(doc, obj, maxWidthPx, maxHeightPx) ?: continue
 
                         val scale = min(
                             1f,
@@ -269,18 +293,30 @@ object PdfOperations {
                         working.compress(Bitmap.CompressFormat.JPEG, jpegQuality, jpegOut)
                         val jpegBytes = jpegOut.toByteArray()
 
-                        if (jpegBytes.isNotEmpty() && (originalStreamLen <= 0 || jpegBytes.size < originalStreamLen)) {
-                            val replacementImage = Image(jpegBytes)
-                            try {
-                                val newObj = doc.addImage(replacementImage)
-                                if (newObj.isIndirect) {
-                                    visitedXrefs.add(newObj.asIndirect())
+                        if (jpegBytes.isNotEmpty() && (grayscaleScan || originalStreamLen <= 0 || jpegBytes.size < originalStreamLen)) {
+                            if (obj.isIndirect) {
+                                replaceIndirectImageWithJpeg(
+                                    doc = doc,
+                                    imgObj = obj,
+                                    width = working.width,
+                                    height = working.height,
+                                    jpegBytes = jpegBytes
+                                )
+                            } else {
+                                val replacementImage = Image(jpegBytes)
+                                try {
+                                    val newObj = doc.addImage(replacementImage)
+                                    if (newObj.isIndirect) {
+                                        visitedXrefs.add(newObj.asIndirect())
+                                    }
+                                    xobjDict.put(key, newObj)
+                                } finally {
+                                    try { replacementImage.destroy() } catch (_: Throwable) {}
                                 }
-                                xobjDict.put(key, newObj)
-                            } finally {
-                                try { replacementImage.destroy() } catch (_: Throwable) {}
                             }
                         }
+                    } catch (oom: OutOfMemoryError) {
+                        Log.w(TAG, "Skipping oversized PDF image due to OOM (${origW}x$origH)", oom)
                     } finally {
                         if (working != null && working !== decoded) {
                             working.recycle()
@@ -292,26 +328,246 @@ object PdfOperations {
         }
     }
 
-    private fun decodePdfImageToOpaqueBitmap(doc: PDFDocument, imgObj: PDFObject): Bitmap? {
+    private fun replaceIndirectImageWithJpeg(
+        doc: PDFDocument,
+        imgObj: PDFObject,
+        width: Int,
+        height: Int,
+        jpegBytes: ByteArray
+    ) {
+        val newDict = doc.newDictionary()
+        newDict.put("Type", doc.newName("XObject"))
+        newDict.put("Subtype", doc.newName("Image"))
+        newDict.put("Width", width)
+        newDict.put("Height", height)
+        newDict.put("BitsPerComponent", 8)
+        newDict.put("ColorSpace", doc.newName("DeviceRGB"))
+        newDict.put("Filter", doc.newName("DCTDecode"))
+        newDict.put("Length", jpegBytes.size)
+        imgObj.writeObject(newDict)
+
+        val streamBuf = Buffer(jpegBytes.size)
+        try {
+            streamBuf.writeBytes(jpegBytes)
+            imgObj.writeRawStream(streamBuf)
+        } finally {
+            try { streamBuf.destroy() } catch (_: Throwable) {}
+        }
+    }
+
+    private fun querySourceSize(context: Context, sourceUri: Uri): Long {
+        if (sourceUri.scheme == "file") {
+            val path = sourceUri.path
+            if (!path.isNullOrEmpty()) {
+                val f = File(path)
+                if (f.exists()) return f.length()
+            }
+        }
+        return runCatching {
+            context.contentResolver.openAssetFileDescriptor(sourceUri, "r")?.use { it.length } ?: -1L
+        }.getOrDefault(-1L)
+    }
+
+    private fun copySourceToFile(context: Context, sourceUri: Uri, destinationFile: File): Boolean {
+        if (sourceUri.scheme == "file") {
+            val srcPath = sourceUri.path
+            if (!srcPath.isNullOrEmpty()) {
+                val sameTarget = runCatching {
+                    File(srcPath).canonicalPath == destinationFile.canonicalPath
+                }.getOrDefault(false)
+                if (sameTarget) return false
+            }
+        }
+        val tempOrig = File(destinationFile.parentFile, "${destinationFile.name}.orig_${System.currentTimeMillis()}")
+        return try {
+            val copied = if (sourceUri.scheme == "file" && !sourceUri.path.isNullOrEmpty()) {
+                File(sourceUri.path!!).inputStream().use { input ->
+                    FileOutputStream(tempOrig).use { output -> input.copyTo(output) }
+                }
+                true
+            } else {
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    FileOutputStream(tempOrig).use { output -> input.copyTo(output) }
+                    true
+                } ?: false
+            }
+            if (!copied) {
+                tempOrig.delete()
+                false
+            } else {
+                replaceAtomically(tempOrig, destinationFile)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to restore original PDF after size check", e)
+            tempOrig.delete()
+            false
+        }
+    }
+
+    private fun decodePdfImageToOpaqueBitmap(
+        doc: PDFDocument,
+        imgObj: PDFObject,
+        maxWidthPx: Int,
+        maxHeightPx: Int
+    ): Bitmap? {
+        // Fast path: decode standard RGB/Grayscale JPEG streams with power-of-2 subsampling
+        // so large scans don't allocate unnecessary full-size intermediate buffers.
+        tryDecodeStandardJpeg(imgObj, maxWidthPx, maxHeightPx)?.let { return it }
+
         var image: Image? = null
         var pixmap: Pixmap? = null
-        var bgrPixmap: Pixmap? = null
+        var rgbPixmap: Pixmap? = null
+        var bmp: Bitmap? = null
         return try {
             image = doc.loadImage(imgObj)
             pixmap = image.toPixmap()
             if (pixmap.alpha) return null
-            bgrPixmap = pixmap.convertToColorSpace(ColorSpace.DeviceBGR, null, null, 0, true)
-            val pixels = bgrPixmap.pixels
-            val bmp = Bitmap.createBitmap(pixels, bgrPixmap.width, bgrPixmap.height, Bitmap.Config.ARGB_8888)
+
+            val alreadyRgb = pixmap.colorSpace?.isRGB == true && pixmap.numberOfComponents == 3
+            rgbPixmap = if (alreadyRgb) {
+                pixmap
+            } else {
+                pixmap.convertToColorSpace(ColorSpace.DeviceRGB, null, null, 0, false)
+            }
+
+            val w = rgbPixmap.width
+            val h = rgbPixmap.height
+            val stride = rgbPixmap.stride
+            val samples = rgbPixmap.samples
+
+            if (rgbPixmap !== pixmap) {
+                try { rgbPixmap.destroy() } catch (_: Throwable) {}
+            }
+            rgbPixmap = null
+            try { pixmap.destroy() } catch (_: Throwable) {}
+            pixmap = null
+            try { image.destroy() } catch (_: Throwable) {}
+            image = null
+
+            require(w > 0 && h > 0 && stride >= w * 3) {
+                "Invalid RGB pixmap dimensions: ${w}x$h stride=$stride"
+            }
+            val requiredBytes = (h - 1) * stride + w * 3
+            require(samples.size >= requiredBytes) {
+                "Sample buffer too small: ${samples.size} < $requiredBytes"
+            }
+
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             bmp.setHasAlpha(false)
-            bmp
-        } catch (_: Exception) {
+            val rowPixels = IntArray(w)
+            for (y in 0 until h) {
+                rgbRowToArgbPixels(samples, y * stride, w, rowPixels)
+                bmp.setPixels(rowPixels, 0, w, 0, y, w, 1)
+            }
+            val result = bmp
+            bmp = null
+            result
+        } catch (oom: OutOfMemoryError) {
+            Log.w(TAG, "Skipping oversized PDF image due to OOM", oom)
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to decode PDF image for compression", e)
             null
         } finally {
-            try { bgrPixmap?.destroy() } catch (_: Throwable) {}
+            bmp?.recycle()
+            if (rgbPixmap != null && rgbPixmap !== pixmap) {
+                try { rgbPixmap.destroy() } catch (_: Throwable) {}
+            }
             try { pixmap?.destroy() } catch (_: Throwable) {}
             try { image?.destroy() } catch (_: Throwable) {}
         }
+    }
+
+    private fun tryDecodeStandardJpeg(
+        imgObj: PDFObject,
+        maxWidthPx: Int,
+        maxHeightPx: Int
+    ): Bitmap? {
+        val filterObj = imgObj.get("Filter")
+        val isJpeg = when {
+            filterObj.isNull -> false
+            filterObj.isName -> filterObj.asName() == "DCTDecode"
+            filterObj.isArray && filterObj.size() == 1 -> filterObj.get(0).let { !it.isNull && it.isName && it.asName() == "DCTDecode" }
+            else -> false
+        }
+        if (!isJpeg || !imgObj.get("Decode").isNull) return null
+
+        val csObj = imgObj.get("ColorSpace")
+        val csName = if (!csObj.isNull && csObj.isName) csObj.asName() else null
+        if (csName != "DeviceRGB" && csName != "DeviceGray") return null
+
+        return try {
+            val raw = imgObj.readRawStream() ?: return null
+            if (raw.isEmpty()) return null
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, boundsOpts)
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
+
+            var sampleSize = 1
+            while ((boundsOpts.outWidth / (sampleSize * 2)) >= maxWidthPx &&
+                (boundsOpts.outHeight / (sampleSize * 2)) >= maxHeightPx
+            ) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, decodeOpts)?.apply {
+                setHasAlpha(false)
+            }
+        } catch (oom: OutOfMemoryError) {
+            Log.w(TAG, "JPEG fast-path OOM, skipping fast path", oom)
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "JPEG fast-path decode failed, falling back to MuPDF", e)
+            null
+        }
+    }
+
+    internal fun rgbRowToArgbPixels(
+        samples: ByteArray,
+        rowOffset: Int,
+        width: Int,
+        dest: IntArray
+    ) {
+        require(width > 0 && rowOffset >= 0 && dest.size >= width) {
+            "Invalid RGB row conversion args: width=$width rowOffset=$rowOffset dest=${dest.size}"
+        }
+        require(samples.size >= rowOffset + width * 3) {
+            "Sample buffer too small for row: ${samples.size} < ${rowOffset + width * 3}"
+        }
+        var inIdx = rowOffset
+        for (x in 0 until width) {
+            val r = samples[inIdx].toInt() and 0xFF
+            val g = samples[inIdx + 1].toInt() and 0xFF
+            val b = samples[inIdx + 2].toInt() and 0xFF
+            dest[x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            inIdx += 3
+        }
+    }
+
+    internal fun rgbSamplesToArgbPixels(
+        samples: ByteArray,
+        width: Int,
+        height: Int,
+        stride: Int
+    ): IntArray {
+        require(width > 0 && height > 0 && stride >= width * 3) {
+            "Invalid RGB pixmap dimensions: ${width}x$height stride=$stride"
+        }
+        val requiredBytes = (height - 1) * stride + width * 3
+        require(samples.size >= requiredBytes) {
+            "Sample buffer too small: ${samples.size} < $requiredBytes"
+        }
+        val pixels = IntArray(width * height)
+        val rowPixels = IntArray(width)
+        for (y in 0 until height) {
+            rgbRowToArgbPixels(samples, y * stride, width, rowPixels)
+            System.arraycopy(rowPixels, 0, pixels, y * width, width)
+        }
+        return pixels
     }
 
     internal fun applyGrayscaleScanClean(source: Bitmap): Bitmap {
