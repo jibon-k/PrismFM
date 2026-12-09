@@ -2,6 +2,19 @@
 
 The release workflow copies the section for the tagged version into the GitHub release, so add a `## <version>` section here before tagging.
 
+## 1.3.0
+
+### New
+- **Video player resumes** where you left off in each video (videos longer than a minute).
+- **Audio track choice** for videos with more than one audio language or mix.
+- **Embedded subtitles:** pick subtitle tracks stored inside the video, not only separate subtitle files.
+- **Subtitle timing:** shift subtitles earlier or later in 0.1 s or 1 s steps (SRT, VTT, ASS and SSA files).
+- **Working equalizer** in the audio player: it uses your device's own bands, changes the sound, and remembers your settings.
+
+### Fixed
+- FLAC files no longer play as loud noise on Samsung phones.
+- Music keeps playing with the screen off or the app in the background.
+
 ## 1.2.0
 
 ### New
