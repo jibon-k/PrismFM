@@ -45,7 +45,7 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
 ## 📥 Download
 
 [![Download APK](https://img.shields.io/badge/Download-Latest%20Release-black?style=for-the-badge&logo=github)](https://github.com/jibon-k/PrismFM/releases)
-[![Pre-release APK](https://img.shields.io/badge/Download-Pre--release%20APK-orange?style=for-the-badge&logo=githubactions&logoColor=white)](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-universal-pre-release.zip)
+[![Pre-release APK](https://img.shields.io/badge/Download-Pre--release%20APK-orange?style=for-the-badge&logo=githubactions&logoColor=white)](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-pre-release-apks.zip)
 
 **Which one should I pick?**
 
@@ -55,14 +55,21 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
 | **Best for** | Everyday use | Trying new features early |
 | **Bugs** | Fewer | More likely |
 | **Install** | Replaces or updates your current app | Installs **next to** the stable app  |
-| **File** | One APK for 64-bit ARM phones (`arm64-v8a`) | A ZIP that holds one universal APK |
+| **File** | One APK per phone type (see below) | A ZIP that holds the same APKs |
 
 **Quick install**
 
-1. Download the APK from **Releases**. It runs on 64-bit ARM phones, which is nearly every phone from the last few years. For other phones, use the pre-release APK.
-2. *Want the newest build instead?* Tap **Pre-release APK**, unzip the file, and open the APK inside.
+1. Download an APK from **Releases**. Pick `arm64-v8a` if unsure: it fits nearly every phone from the last several years.
+2. *Want the newest build instead?* Tap **Pre-release APK**, unzip the file, and open the APK for your phone type.
 3. Open the APK and allow *"Install from this source"* if Android asks.
 4. Start the app and allow file access when asked. The first-run screen explains why.
+
+| APK | For |
+|---|---|
+| `arm64-v8a` | Most phones and tablets from the last several years. |
+| `armeabi-v7a` | Older 32-bit ARM devices. |
+| `x86_64` | Emulators, Chromebooks and Waydroid. |
+| `universal` | All of the above, but the largest download. |
 
 **Requirements:** Android 11 (API 30) or newer.
 
@@ -72,8 +79,8 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
 
 | Link | What it does |
 |---|---|
-| [Direct download (ZIP)](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-universal-pre-release.zip) | Always gives you the newest successful build. |
-| [Download page](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-universal-pre-release) | Shows the build details before you download. |
+| [Direct download (ZIP)](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-pre-release-apks.zip) | Always gives you the newest successful build. |
+| [Download page](https://nightly.link/jibon-k/PrismFM/workflows/android/master/prism-pre-release-apks) | Shows the build details before you download. |
 | [Build history](https://github.com/jibon-k/PrismFM/actions/workflows/android.yml) | See every build and whether it passed. |
 
 - A new build starts when app code is pushed to `master`. The first link always points to the latest one that **passed**.
@@ -151,7 +158,7 @@ Tap a section to open it.
 </details>
 
 <details>
-<summary><b>🎬 Photos, music and video (8 features)</b></summary>
+<summary><b>🎬 Photos, music and video (11 features)</b></summary>
 <br/>
 
 | Feature | What you get |
@@ -164,6 +171,9 @@ Tap a section to open it.
 | **More video formats** | Software decoding (FFmpeg) plays files other players skip. |
 | **Picture-in-picture** | Keep watching in a small window. |
 | **Shuffle & sleep timer** | Shuffle your queue, and let the music stop by itself. |
+| **Equalizer** | Shape the sound with your device's equalizer bands. Your settings are remembered. |
+| **Resume videos** | Videos pick up where you stopped watching. |
+| **Audio & subtitle tracks** | Switch audio languages, pick subtitles stored in the video, and shift subtitle timing. |
 
 </details>
 
@@ -275,8 +285,8 @@ Tap a section to open it.
 | **Text editor** | From 4 languages to 49+ with colored syntax. |
 | **Archives** | Powered by 7-Zip: 7z, RAR, TAR and more. Multi-part archives, encrypted archive browsing, and copy or move inside archives. |
 | **Recycle Bin** | Restore files to their *original* place. Auto-empty after the number of days you choose. |
-| **Video player** | Speed control, brightness and volume gestures, delete from the viewer. |
-| **Audio player** | Play queue, background controls and a notification player. |
+| **Video player** | Speed control, brightness and volume gestures, resume, audio and subtitle track choice, subtitle timing, delete from the viewer. |
+| **Audio player** | Play queue, a working equalizer, a notification player, and playback that keeps going with the screen off. |
 | **Image viewer** | Smoother swiping, delete from the viewer, and it moves to the next photo after you delete one. |
 | **Home screen** | Reorder the dashboard and pin bookmarks. |
 | **Search** | Starts as you type. |
@@ -481,7 +491,7 @@ signing.keyPassword=...
 
 Without them, release builds use the debug key.
 
-**Publishing a release:** raise `versionName` and `versionCode` in `app/build.gradle.kts`, then push a tag such as `v1.0.1`. GitHub Actions builds a signed arm64 APK and publishes it. It needs the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+**Publishing a release:** raise `versionName` and `versionCode` in `app/build.gradle.kts`, add a `## <version>` section to `CHANGELOG.md`, then push a tag such as `v1.3.0`. GitHub Actions builds signed APKs for each phone type plus a universal one, and publishes them with that changelog section as the release notes. It needs the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
 ---
 
