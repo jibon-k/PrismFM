@@ -251,15 +251,18 @@ class MediaNotificationHelper(
             .setShowActionsInCompactView(*actionIndices.toIntArray())
         notificationBuilder.style = mediaStyle
 
+        val notification = notificationBuilder.build()
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         try {
-            notificationManager.notify(notificationId, notificationBuilder.build())
+            notificationManager.notify(notificationId, notification)
         } catch (_: SecurityException) {
             // POST_NOTIFICATIONS permission check
         }
+        if (isPlaying) MediaPlaybackService.start(context, notificationId, notification) else MediaPlaybackService.stop()
     }
 
     fun release() {
+        MediaPlaybackService.stop()
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         try {
             notificationManager.cancel(notificationId)

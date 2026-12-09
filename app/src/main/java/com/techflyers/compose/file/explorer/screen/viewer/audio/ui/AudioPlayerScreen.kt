@@ -102,6 +102,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import com.techflyers.compose.file.explorer.screen.viewer.audio.EqualizerBand
+import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -154,6 +156,7 @@ fun MusicPlayerScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val playerState by audioPlayerInstance.playerState.collectAsState()
     val metadata by audioPlayerInstance.metadata.collectAsState()
+    val equalizerBands by audioPlayerInstance.equalizerBands.collectAsState()
     val isEqualizerVisible by audioPlayerInstance.isEqualizerVisible.collectAsState()
     val isVolumeVisible by audioPlayerInstance.isVolumeVisible.collectAsState()
     val isSleepTimerVisible by audioPlayerInstance.isSleepTimerVisible.collectAsState()
@@ -602,6 +605,9 @@ fun MusicPlayerScreen(
                 exit = slideOutVertically { -it } + fadeOut()
             ) {
                 EqualizerView(
+                    bands = equalizerBands,
+                    onBandChange = { index, level -> audioPlayerInstance.setEqualizerBand(index, level) },
+                    onReset = { audioPlayerInstance.resetEqualizer() },
                     onDismiss = { audioPlayerInstance.toggleEqualizer() },
                     onOpenSystemEqualizer = { audioPlayerInstance.openSystemEqualizer(context) },
                     colorScheme = customColorScheme
@@ -1492,12 +1498,13 @@ fun VolumeView(
 
 @Composable
 fun EqualizerView(
+    bands: List<EqualizerBand>,
+    onBandChange: (index: Int, levelMb: Int) -> Unit,
+    onReset: () -> Unit,
     onDismiss: () -> Unit,
     onOpenSystemEqualizer: () -> Unit,
     colorScheme: AudioPlayerColorScheme
 ) {
-    val frequencies = listOf("60Hz", "230Hz", "910Hz", "4kHz", "14kHz")
-    val gains = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f) }
 
     Card(
         modifier = Modifier
@@ -1546,27 +1553,30 @@ fun EqualizerView(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            if (bands.isEmpty()) {
+                Text(
+                    text = "The equalizer becomes available once playback starts. Some outputs don't support it; use the device equalizer instead.",
+                    color = colorScheme.tintColor.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                frequencies.forEachIndexed { index, frequency ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                bands.forEachIndexed { index, band ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "+15",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                            fontSize = 10.sp,
-                            style = MaterialTheme.typography.labelSmall
+                            text = if (band.centerHz >= 1000) "%.1f kHz".format(band.centerHz / 1000f).replace(".0 ", " ") else "${band.centerHz} Hz",
+                            color = colorScheme.tintColor,
+                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.width(60.dp)
                         )
-
-                        Space(8.dp)
-
                         Slider(
-                            value = gains[index],
-                            onValueChange = { gains[index] = it },
-                            valueRange = -15f..15f,
+                            value = band.levelMb.toFloat(),
+                            onValueChange = { onBandChange(index, it.roundToInt()) },
+                            valueRange = band.minMb.toFloat()..band.maxMb.toFloat(),
                             modifier = Modifier.weight(1f),
                             colors = SliderDefaults.colors(
                                 thumbColor = colorScheme.tintColor,
@@ -1574,23 +1584,12 @@ fun EqualizerView(
                                 inactiveTrackColor = colorScheme.tintColor.copy(alpha = 0.3f)
                             )
                         )
-
-                        Space(8.dp)
-
                         Text(
-                            text = "-15",
-                            color = colorScheme.tintColor.copy(alpha = 0.6f),
-                            fontSize = 10.sp,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-
-                        Space(8.dp)
-
-                        Text(
-                            text = frequency,
-                            color = colorScheme.tintColor,
-                            fontSize = 12.sp,
-                            style = MaterialTheme.typography.bodySmall
+                            text = "%+.1f dB".format(band.levelMb / 100f),
+                            color = colorScheme.tintColor.copy(alpha = 0.8f),
+                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.width(56.dp).padding(start = 8.dp)
                         )
                     }
                 }
@@ -1636,11 +1635,7 @@ fun EqualizerView(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 Button(
-                    onClick = {
-                        for (i in gains.indices) {
-                            gains[i] = 0f
-                        }
-                    },
+                    onClick = onReset,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorScheme.primary
                     )

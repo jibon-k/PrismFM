@@ -9,6 +9,7 @@
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Required by TerminalSessionService which runs as android:foregroundServiceType="specialUse".
          On Android 14+ (API 34+) the OS requires this permission when a foreground service
          declares the specialUse type (used here for the built-in terminal emulator). -->
@@ -91,6 +92,11 @@
             We suppress them with tools:node="remove" so they don't appear in the merged
             manifest and don't raise privacy concerns for users or downstream reviewers.
         -->
+        <service
+            android:name=".screen.viewer.media.MediaPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <service
             android:name="com.google.mlkit.common.internal.MlKitComponentDiscoveryService"
             tools:node="remove" />

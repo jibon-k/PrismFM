@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.media.audiofx.AudioEffect
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
@@ -65,6 +66,11 @@ class AudioPlayerInstance(
 
     private val _isEqualizerVisible = MutableStateFlow(false)
     val isEqualizerVisible: StateFlow<Boolean> = _isEqualizerVisible.asStateFlow()
+
+    /** Bands of the device equalizer on this player's audio session; empty until a session exists. */
+    private val _equalizerBands = MutableStateFlow<List<EqualizerBand>>(emptyList())
+    val equalizerBands: StateFlow<List<EqualizerBand>> = _equalizerBands.asStateFlow()
+    private var equalizer: Equalizer? = null
 
     private val _isVolumeVisible = MutableStateFlow(false)
     val isVolumeVisible: StateFlow<Boolean> = _isVolumeVisible.asStateFlow()
@@ -130,6 +136,8 @@ class AudioPlayerInstance(
                 .setMediaSourceFactory(DefaultMediaSourceFactory(context, extractorsFactory))
                 .setTrackSelector(trackSelector)
                 .setAudioAttributes(audioAttributes, true)
+                // Keep the CPU running with the screen off; the foreground service keeps the process alive.
+                .setWakeMode(C.WAKE_MODE_LOCAL)
                 .build().apply {
                 repeatMode = _playerState.value.repeatMode
                 // Add all playlist items (or just the single uri)
@@ -642,7 +650,45 @@ class AudioPlayerInstance(
         if (activeAudioSessionId != C.AUDIO_SESSION_ID_UNSET) {
             notifyAudioSessionOpened(context, activeAudioSessionId)
         }
+        attachEqualizer(context, newSessionId)
     }
+
+    private fun attachEqualizer(context: Context, sessionId: Int) {
+        equalizer?.release()
+        equalizer = null
+        _equalizerBands.value = emptyList()
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET) return
+        val eq = try {
+            Equalizer(0, sessionId)
+        } catch (e: Exception) {
+            logger.logError(e) // some devices or outputs don't offer an equalizer effect
+            return
+        }
+        val saved = eqPrefs(context).getString(EQ_LEVELS_KEY, null)?.split(',')?.mapNotNull { it.toIntOrNull() }
+        val (min, max) = eq.bandLevelRange.let { it[0].toInt() to it[1].toInt() }
+        _equalizerBands.value = (0 until eq.numberOfBands).map { band ->
+            val level = saved?.getOrNull(band)?.takeIf { saved.size == eq.numberOfBands.toInt() }?.coerceIn(min, max) ?: 0
+            eq.setBandLevel(band.toShort(), level.toShort())
+            EqualizerBand(centerHz = eq.getCenterFreq(band.toShort()) / 1000, levelMb = level, minMb = min, maxMb = max)
+        }
+        eq.enabled = true
+        equalizer = eq
+    }
+
+    fun setEqualizerBand(index: Int, levelMb: Int) {
+        val eq = equalizer ?: return
+        val bands = _equalizerBands.value
+        val band = bands.getOrNull(index) ?: return
+        val level = levelMb.coerceIn(band.minMb, band.maxMb)
+        runCatching { eq.setBandLevel(index.toShort(), level.toShort()) }.onFailure { logger.logError(it) }
+        val updated = bands.mapIndexed { i, b -> if (i == index) b.copy(levelMb = level) else b }
+        _equalizerBands.value = updated
+        appContext?.let { eqPrefs(it).edit().putString(EQ_LEVELS_KEY, updated.joinToString(",") { b -> "${b.levelMb}" }).apply() }
+    }
+
+    fun resetEqualizer() = _equalizerBands.value.indices.forEach { setEqualizerBand(it, 0) }
+
+    private fun eqPrefs(context: Context) = context.getSharedPreferences("audio_equalizer", Context.MODE_PRIVATE)
 
     private fun notifyAudioSessionOpened(context: Context, sessionId: Int) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET) return
@@ -739,6 +785,8 @@ class AudioPlayerInstance(
             }
             activeAudioSessionId = C.AUDIO_SESSION_ID_UNSET
         }
+        equalizer?.release()
+        equalizer = null
         appContext = null
         positionTrackingJob?.cancel()
         sleepTimerJob?.cancel()
@@ -748,3 +796,8 @@ class AudioPlayerInstance(
         exoPlayer = null
     }
 }
+
+/** One equalizer band: centre frequency in Hz and gain in millibels (100 mB = 1 dB). */
+data class EqualizerBand(val centerHz: Int, val levelMb: Int, val minMb: Int, val maxMb: Int)
+
+private const val EQ_LEVELS_KEY = "band_levels_mb"
