@@ -78,7 +78,9 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
@@ -153,6 +155,7 @@ import com.techflyers.compose.file.explorer.screen.main.tab.nfile_tools.ui.FileS
 import com.techflyers.compose.file.explorer.screen.preferences.constant.VideoDecoderMode
 import com.techflyers.compose.file.explorer.screen.viewer.video.VideoPlayerActivity
 import com.techflyers.compose.file.explorer.screen.viewer.video.VideoPlayerInstance
+import com.techflyers.compose.file.explorer.screen.viewer.video.model.MediaTrackOption
 import com.techflyers.compose.file.explorer.screen.viewer.video.model.SubtitleItem
 import com.techflyers.compose.file.explorer.screen.viewer.video.model.VideoPlayerState
 import kotlinx.coroutines.delay
@@ -810,6 +813,12 @@ fun VideoPlayerScreen(
                     onChangeTextSize = { sizeSp ->
                         videoPlayerInstance.setSubtitleTextSize(sizeSp)
                     },
+                    onSelectAudioTrack = { track -> videoPlayerInstance.selectAudioTrack(track) },
+                    onSelectEmbeddedSubtitle = { track ->
+                        videoPlayerInstance.selectEmbeddedSubtitle(track)
+                        showSubtitleSheet = false
+                    },
+                    onChangeSubtitleDelay = { ms -> videoPlayerInstance.setSubtitleDelay(context, ms) },
                     onDismiss = { showSubtitleSheet = false }
                 )
             }
@@ -1404,7 +1413,8 @@ fun TopBar(
         "${playerState.playbackSpeed}\u00d7"
     }
 
-    val hasActiveSub = playerState.subtitlesEnabled && playerState.selectedSubtitleUri != null
+    val hasActiveSub = playerState.subtitlesEnabled &&
+        (playerState.selectedSubtitleUri != null || playerState.embeddedSubtitleTracks.any { it.isSelected })
     val repeatIcon = if (playerState.repeatMode == Player.REPEAT_MODE_ONE) {
         Icons.Rounded.RepeatOne
     } else {
@@ -1452,7 +1462,7 @@ fun TopBar(
         add(
             VideoTopBarAction(
                 id = "subtitles",
-                label = "Subtitles & Captions",
+                label = "Audio & Subtitles",
                 badgeText = if (hasActiveSub) "ON" else if (playerState.availableSubtitles.isNotEmpty()) "${playerState.availableSubtitles.size}" else null,
                 icon = if (playerState.subtitlesEnabled) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff,
                 tint = if (hasActiveSub) colorScheme.primary else Color.White,
@@ -2257,8 +2267,13 @@ fun VideoSubtitleSheet(
     onSelectSubtitle: (SubtitleItem?) -> Unit,
     onBrowseExternalSubtitle: () -> Unit,
     onChangeTextSize: (Float) -> Unit,
+    onSelectAudioTrack: (MediaTrackOption) -> Unit,
+    onSelectEmbeddedSubtitle: (MediaTrackOption) -> Unit,
+    onChangeSubtitleDelay: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val embeddedSelected = state.subtitlesEnabled && state.selectedSubtitleUri == null &&
+        state.embeddedSubtitleTracks.any { it.isSelected }
     val textSizes = listOf(
         "Small" to 16f,
         "Normal" to 20f,
@@ -2292,7 +2307,7 @@ fun VideoSubtitleSheet(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Subtitles & Captions",
+                            text = "Audio & Subtitles",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -2351,6 +2366,65 @@ fun VideoSubtitleSheet(
                 }
             }
 
+            if (state.subtitlesEnabled && state.selectedSubtitleUri != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    val delay = state.subtitleDelayMs
+                    Text(
+                        text = "Subtitle Timing: " + when {
+                            delay == 0L -> "in sync"
+                            delay > 0 -> "%.1f s later".format(delay / 1000f)
+                            else -> "%.1f s earlier".format(-delay / 1000f)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("−1 s" to -1000L, "−0.1 s" to -100L, "+0.1 s" to 100L, "+1 s" to 1000L).forEach { (label, step) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onChangeSubtitleDelay(delay + step) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                        if (delay != 0L) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { onChangeSubtitleDelay(0L) },
+                                label = { Text("Reset", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.audioTracks.size > 1) {
+                Text(
+                    text = "Audio Track",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
+                )
+                state.audioTracks.forEach { track ->
+                    TrackOptionRow(
+                        label = track.label,
+                        selected = track.isSelected,
+                        icon = Icons.Rounded.Audiotrack,
+                        onClick = { onSelectAudioTrack(track) }
+                    )
+                }
+                HorizontalDivider(color = colorScheme.onSurface.copy(alpha = 0.1f))
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2380,7 +2454,7 @@ fun VideoSubtitleSheet(
                     .padding(vertical = 4.dp)
             ) {
                 item {
-                    val isOff = !state.subtitlesEnabled || state.selectedSubtitleUri == null
+                    val isOff = !state.subtitlesEnabled || (state.selectedSubtitleUri == null && !embeddedSelected)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2415,6 +2489,15 @@ fun VideoSubtitleSheet(
                             )
                         }
                     }
+                }
+
+                itemsIndexed(state.embeddedSubtitleTracks) { _, track ->
+                    TrackOptionRow(
+                        label = "Embedded: ${track.label}",
+                        selected = embeddedSelected && track.isSelected,
+                        icon = Icons.Rounded.ClosedCaption,
+                        onClick = { onSelectEmbeddedSubtitle(track) }
+                    )
                 }
 
                 itemsIndexed(state.availableSubtitles) { _, subItem ->
@@ -2465,6 +2548,48 @@ fun VideoSubtitleSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TrackOptionRow(
+    label: String,
+    selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .background(if (selected) colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) colorScheme.primary else colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) colorScheme.primary else colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

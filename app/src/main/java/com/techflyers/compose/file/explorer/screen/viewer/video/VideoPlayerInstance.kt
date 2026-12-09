@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -28,6 +29,7 @@ import com.techflyers.compose.file.explorer.screen.viewer.archive.ArchiveMediaQu
 import com.techflyers.compose.file.explorer.screen.viewer.archive.ArchiveMediaSession
 import com.techflyers.compose.file.explorer.screen.viewer.media.MediaNotificationHelper
 import com.techflyers.compose.file.explorer.screen.viewer.media.SoftwareMediaRenderersFactory
+import com.techflyers.compose.file.explorer.screen.viewer.video.model.MediaTrackOption
 import com.techflyers.compose.file.explorer.screen.viewer.video.model.SubtitleItem
 import com.techflyers.compose.file.explorer.screen.viewer.video.model.VideoPlayerState
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 class VideoPlayerInstance(
     override val uri: Uri,
@@ -78,6 +81,7 @@ class VideoPlayerInstance(
     private val selectedSubtitleByVideoUri = mutableMapOf<Uri, SubtitleItem?>()
 
     companion object {
+        private const val EXTERNAL_SUBTITLE_ID = "prism-external-subtitle"
         val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa", "ttml", "dfxp", "xml")
 
         fun formatModeDecoderLabel(
@@ -258,6 +262,7 @@ class VideoPlayerInstance(
                 .setMimeType(activeSub.mimeType)
                 .setLanguage(activeSub.language)
                 .setLabel(activeSub.name)
+                .setId(EXTERNAL_SUBTITLE_ID)
                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_AUTOSELECT)
                 .build()
             builder.setSubtitleConfigurations(listOf(subConfig))
@@ -362,7 +367,9 @@ class VideoPlayerInstance(
                 val initialUri = uris.getOrNull(startIndex) ?: uri
                 val (initialSubs, initialSelectedSub) = discoverSubtitlesForVideo(context, initialUri)
 
-                seekTo(startIndex, preservePlaybackPositionMs ?: 0L)
+                val resumeMs = if (preservePlaybackPositionMs == null) savedPositionFor(initialUri) else 0L
+                seekTo(startIndex, preservePlaybackPositionMs ?: resumeMs)
+                if (resumeMs > 0L) globalClass.showMsg("Resuming from ${formatResumeTime(resumeMs)}")
                 prepare()
                 playWhenReady = true
 
@@ -407,6 +414,7 @@ class VideoPlayerInstance(
 
                 addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (!isPlaying) savePlaybackPosition()
                         _playerState.update { currentState -> currentState.copy(isPlaying = isPlaying) }
                         updateNotification()
                     }
@@ -435,6 +443,12 @@ class VideoPlayerInstance(
 
                     override fun onTracksChanged(tracks: Tracks) {
                         inspectTracksSupport(tracks)
+                        _playerState.update {
+                            it.copy(
+                                audioTracks = trackOptions(tracks, C.TRACK_TYPE_AUDIO),
+                                embeddedSubtitleTracks = trackOptions(tracks, C.TRACK_TYPE_TEXT)
+                            )
+                        }
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
@@ -454,6 +468,14 @@ class VideoPlayerInstance(
                             currentUri.name
                         } ?: globalClass.getString(R.string.unknown)
                         val (subs, selectedSub) = discoverSubtitlesForVideo(context, currentUri)
+                        // Track picks and subtitle timing belong to the previous video.
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                            .build()
+                        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                            savedPositionFor(currentUri).takeIf { it > 0L }?.let { player.seekTo(currentIndex, it) }
+                        }
 
                         // If in AUTO mode and a previous item fell back to SW, reset to HW-first for the new track
                         val mode = _playerState.value.decoderMode
@@ -467,6 +489,7 @@ class VideoPlayerInstance(
                                 duration = player.duration.takeIf { d -> d isNot TIME_UNSET } ?: 0L,
                                 availableSubtitles = subs,
                                 selectedSubtitleUri = selectedSub?.uri,
+                                subtitleDelayMs = 0L,
                                 usePlatformPlayerFallback = false,
                                 playbackErrorTitle = null,
                                 playbackErrorDetails = null,
@@ -886,35 +909,144 @@ class VideoPlayerInstance(
             return
         }
 
-        // Enable text track rendering and replace current MediaItem preserving playback position
-        val savedPosition = player.currentPosition
-        val wasPlaying = player.playWhenReady
-
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setPreferredTextLanguage(subtitle.language)
             .build()
-
-        val updatedMediaItem = buildMediaItemWithSubtitles(
-            context = context,
-            itemUri = currentUri,
-            overrideSelectedSub = subtitle,
-            hasExplicitOverride = true
-        )
-
-        player.replaceMediaItem(currentIndex, updatedMediaItem)
-        player.seekTo(currentIndex, savedPosition)
-        player.playWhenReady = wasPlaying
+        reloadSubtitle(context, currentIndex, currentUri, subtitle)
 
         syncSubtitleStateForUri(context, currentUri)
         _playerState.update {
             it.copy(
                 subtitlesEnabled = true,
-                selectedSubtitleUri = subtitle.uri
+                selectedSubtitleUri = subtitle.uri,
+                subtitleDelayMs = 0L
             )
         }
         globalClass.showMsg("Subtitle loaded: ${subtitle.name}")
+    }
+
+    /** Replaces the current item with [subtitle] side-loaded, keeping the playback position. */
+    private fun reloadSubtitle(context: Context, index: Int, videoUri: Uri, subtitle: SubtitleItem) {
+        val player = exoPlayer ?: return
+        val savedPosition = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        val updatedMediaItem = buildMediaItemWithSubtitles(
+            context = context,
+            itemUri = videoUri,
+            overrideSelectedSub = subtitle,
+            hasExplicitOverride = true
+        )
+        player.replaceMediaItem(index, updatedMediaItem)
+        player.seekTo(index, savedPosition)
+        player.playWhenReady = wasPlaying
+    }
+
+    /**
+     * Moves the selected subtitle file's cues by [delayMs] (positive = later) by loading a shifted copy.
+     * Embedded subtitle tracks can't be shifted: Media3 has no subtitle offset.
+     */
+    fun setSubtitleDelay(context: Context, delayMs: Long) {
+        val player = exoPlayer ?: return
+        val state = _playerState.value
+        val selected = state.availableSubtitles.firstOrNull { it.uri == state.selectedSubtitleUri } ?: return
+        val source = selected.uri.path?.let(::File)?.takeIf { it.isFile } ?: return
+        if (source.extension.lowercase() !in SubtitleShift.SUPPORTED_EXTENSIONS) {
+            globalClass.showMsg("Timing can't be changed for .${source.extension} subtitles")
+            return
+        }
+        val target = if (delayMs == 0L) selected else runCatching {
+            val text = source.readText(Charsets.ISO_8859_1)
+            val out = File(context.cacheDir, "subtitle_shift/${source.name}").apply { parentFile?.mkdirs() }
+            out.writeText(SubtitleShift.shift(text, source.extension, delayMs), Charsets.ISO_8859_1)
+            selected.copy(uri = Uri.fromFile(out))
+        }.getOrElse {
+            globalClass.showMsg("Couldn't change subtitle timing")
+            return
+        }
+        val uris = state.playlist.ifEmpty { listOf(uri) }
+        val index = player.currentMediaItemIndex
+        reloadSubtitle(context, index, uris.getOrNull(index) ?: uri, target)
+        _playerState.update { it.copy(subtitleDelayMs = delayMs) }
+    }
+
+    fun selectAudioTrack(option: MediaTrackOption) = selectTrack(C.TRACK_TYPE_AUDIO, option)
+
+    fun selectEmbeddedSubtitle(option: MediaTrackOption) {
+        selectTrack(C.TRACK_TYPE_TEXT, option)
+        _playerState.update { it.copy(subtitlesEnabled = true, selectedSubtitleUri = null, subtitleDelayMs = 0L) }
+    }
+
+    private fun selectTrack(type: Int, option: MediaTrackOption) {
+        val player = exoPlayer ?: return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(type, false)
+            .setOverrideForType(TrackSelectionOverride(option.group, option.trackIndex))
+            .build()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun trackOptions(tracks: Tracks, type: Int): List<MediaTrackOption> {
+        var number = 0
+        return tracks.groups.filter { it.type == type }.flatMap { group ->
+            (0 until group.length).mapNotNull { i ->
+                val format = group.getTrackFormat(i)
+                number++
+                if (!group.isTrackSupported(i)) return@mapNotNull null
+                // The side-loaded subtitle file is already listed by name in the sheet.
+                if (type == C.TRACK_TYPE_TEXT && format.id?.contains(EXTERNAL_SUBTITLE_ID) == true) return@mapNotNull null
+                MediaTrackOption(group.mediaTrackGroup, i, trackLabel(format, number, type), group.isTrackSelected(i))
+            }
+        }
+    }
+
+    private fun trackLabel(format: Format, number: Int, type: Int): String {
+        val language = format.language?.takeIf { it != "und" && it != C.LANGUAGE_UNDETERMINED }
+            ?.let { Locale.forLanguageTag(it).displayLanguage.ifBlank { it } }
+        val channels = if (type != C.TRACK_TYPE_AUDIO) null else when (format.channelCount) {
+            1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> null
+        }
+        // Subtitles reach the player already converted to Media3's internal cue format, so no codec for them.
+        val codec = if (type != C.TRACK_TYPE_AUDIO) null else when (val mime = format.sampleMimeType) {
+            MimeTypes.AUDIO_AAC, "audio/mp4a-latm" -> "AAC"
+            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3"
+            MimeTypes.AUDIO_RAW -> "PCM"
+            else -> mime?.substringAfter('/')?.removePrefix("x-")?.removePrefix("vnd.")?.uppercase()
+        }
+        val parts = listOfNotNull(format.label, language, channels, codec).distinct()
+        return "Track $number" + if (parts.isEmpty()) "" else " · " + parts.joinToString(" · ")
+    }
+
+    private val resumePrefs
+        get() = appContext?.getSharedPreferences("video_resume_positions", Context.MODE_PRIVATE)
+
+    private fun currentItemUri(): Uri {
+        val index = exoPlayer?.currentMediaItemIndex ?: 0
+        return _playerState.value.playlist.ifEmpty { listOf(uri) }.getOrNull(index) ?: uri
+    }
+
+    // shortcut: positions are kept forever per URI; prune old entries if this file ever grows noticeably.
+    private fun savePlaybackPosition() {
+        val player = exoPlayer ?: return
+        val prefs = resumePrefs ?: return
+        val key = currentItemUri().toString()
+        val position = player.currentPosition
+        val duration = player.duration
+        // Nothing worth resuming: unknown length, short clips, barely started or (almost) finished.
+        if (duration == TIME_UNSET || duration < 60_000 || position < 5_000 || position > duration - 10_000) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putLong(key, position).apply()
+        }
+    }
+
+    private fun savedPositionFor(itemUri: Uri): Long = resumePrefs?.getLong(itemUri.toString(), 0L) ?: 0L
+
+    private fun formatResumeTime(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
     }
 
     fun addAndSelectExternalSubtitle(context: Context, file: File) {
@@ -954,7 +1086,9 @@ class VideoPlayerInstance(
     private fun startPositionTracking() {
         positionTrackingJob?.cancel()
         positionTrackingJob = CoroutineScope(Dispatchers.Main).launch {
+            var ticks = 0
             while (true) {
+                if (++ticks % 50 == 0 && exoPlayer?.isPlaying == true) savePlaybackPosition()
                 exoPlayer?.let { player ->
                     if (!_playerState.value.usePlatformPlayerFallback) {
                         _playerState.update { currentState ->
@@ -1132,6 +1266,7 @@ class VideoPlayerInstance(
     }
 
     override fun onClose() {
+        savePlaybackPosition()
         appContext = null
         positionTrackingJob?.cancel()
         mediaNotificationHelper?.release()
