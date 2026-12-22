@@ -4,8 +4,6 @@
 
 # PrismFM
 
-A fork of [Prism File Explorer +](https://github.com/techflyers/Prism-File-Explorer) by techflyers, based on its version 2.6. [What it changes ↓](#-what-this-fork-changes-compared-to-techflyers)
-
 ### The file manager that does the work of ten apps.
 
 Browse, read, edit, share, lock and automate your files — all in one free, open-source Android app.
@@ -32,13 +30,11 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
 | | |
 |---|---|
 | 📖 **Opens almost anything** | PDF, Word, Excel, PowerPoint, e-books, comics, Markdown, LaTeX, code, video, audio. No extra apps needed. |
-| 🛠️ **Built-in tools** | Edit PDFs, edit images, merge videos, find duplicates, run a Linux terminal. |
-| 🔒 **Keeps secrets safe** | A PIN-locked Private Wallet and folder locks. |
+| 🛠️ **Built-in tools** | Edit PDFs, edit images, merge videos, manage 7z/RAR/ZIP archives, find duplicates, run a Linux terminal. |
+| 🔒 **Keeps secrets safe** | AES-encrypted Private Wallet, folder locks, and password-protected local sharing. |
 | 🌐 **Shares and connects** | Run an FTP server, share to any browser, or open FTP, SFTP, WebDAV and SMB servers. |
-| 🧠 **Searches smartly** | Find files by *meaning*, or by the text inside photos and scanned PDFs. All on your phone. |
-| 🎨 **Looks great** | Material 3 design, light and dark themes, tabs, and a fast Compose interface. |
-
-> **Prism File Explorer +**, which PrismFM is forked from, is an extended version of [Prism File Explorer](https://github.com/Raival-e/Prism-File-Explorer) by Raival-e. It adds **74 new features** and **12 big upgrades**. [See the full list ↓](#-whats-new-compared-to-the-original)
+| 🧠 **Searches smartly** | Find files by *meaning*, by text inside documents, or inside photos and scanned PDFs. All on your phone. |
+| 🎨 **Looks great** | Material 3 design with Dynamic Color, light and dark themes, tabs, and a fast Compose interface. |
 
 ---
 
@@ -112,6 +108,13 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
     <td align="center"><img src="assets/image8.png" width="150"/><br/><sub><b>Terminal</b><br/>Ubuntu inside the app</sub></td>
   </tr>
 </table>
+<table>
+  <tr>
+    <td align="center"><img src="assets/prismfm-search.png" width="200"/><br/><sub><b>In Content search</b><br/>Every match, with its page or line</sub></td>
+    <td align="center"><img src="assets/prismfm-pdf-markdown.png" width="200"/><br/><sub><b>PDF to Markdown</b><br/>Tables come out as tables</sub></td>
+    <td align="center"><img src="assets/prismfm-markdown.png" width="200"/><br/><sub><b>Markdown viewer</b><br/>Math and colored code</sub></td>
+  </tr>
+</table>
 </div>
 
 ---
@@ -121,26 +124,25 @@ Most file managers copy, paste and delete. **PrismFM does that too — then keep
 Tap a section to open it.
 
 <details open>
-<summary><b>📖 Read almost any file (10 features)</b></summary>
+<summary><b>📖 Read almost any file</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
+| **PDF viewer** | Fast Jetpack PDF viewer with text selection, find-in-document and sharp zoom. Uses Android's native PDF engine on Android 15+, with MuPDF as fallback. |
 | **Office files** | Word, PowerPoint and OpenDocument files. Use the optional LibreOffice engine for best looks, or the built-in viewer. |
-| **Spreadsheets** | XLS, XLSX, ODS, CSV and TSV in a scrollable grid with sheet tabs. |
-| **E-books** | EPUB, MOBI, AZW, AZW3, PRC, FB2, RTF and ODT. |
-| **Comics** | CBZ, CBR, CB7 and CBT. |
-| **DjVu** | Open scanned DjVu documents. |
-| **Markdown** | Clean preview with tables, task lists and math. Print it too. |
+| **Spreadsheets** | XLS, XLSX, XLSM, ODS, CSV and TSV in a scrollable grid with sheet tabs. |
+| **E-books & comics** | EPUB, MOBI, AZW, AZW3, PRC, FB2, RTF, ODT, DjVu, CBZ, CBR, CB7 and CBT. |
+| **Markdown** | Clean preview with KaTeX math, colored code blocks, tables, task lists, footnotes, bare links, heading anchors and front matter. Print it too. |
 | **HTML** | Preview a page, edit its code, or open a live preview. |
-| **LaTeX** | Write and compile LaTeX offline with the built-in Tectonic engine. |
+| **LaTeX** | Write and compile LaTeX offline with the built-in Tectonic engine; packages download on demand. |
 | **Quick summary & Q&A** | Get a fast summary of a document and ask it questions. Works offline. |
 | **Convert to PDF online** | *Optional.* Use your own Convertio key to convert hard-to-open files. |
 
 </details>
 
 <details>
-<summary><b>📄 PDF toolkit (9 features)</b></summary>
+<summary><b>📄 PDF toolkit</b></summary>
 <br/>
 
 | Feature | What you get |
@@ -153,75 +155,62 @@ Tap a section to open it.
 | **PDF → images** | Turn pages into pictures. |
 | **Images → PDF** | Turn pictures into one PDF. |
 | **Merge PDFs** | Join many PDFs into one. |
-| **PDF → Markdown** | Export a PDF as Markdown, with headings, lists, code and tables. |
+| **PDF → Markdown** | Export a PDF as Markdown, keeping headings, lists, code blocks and tables (with OCR for scanned pages). |
 
 </details>
 
 <details>
-<summary><b>🎬 Photos, music and video (11 features)</b></summary>
+<summary><b>🎬 Photos, music and video</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
-| **Image editor** | Crop, rotate, flip, filters, adjustments and drawing. |
-| **Convert images** | Change an image to another format. |
-| **Merge images** | Stitch photos into one, side by side or top to bottom. |
-| **Merge audio** | Join audio files into one track. |
-| **Merge video** | Join video clips into one. |
-| **More video formats** | Software decoding (FFmpeg) plays files other players skip. |
-| **Picture-in-picture** | Keep watching in a small window. |
-| **Shuffle & sleep timer** | Shuffle your queue, and let the music stop by itself. |
-| **Equalizer** | Shape the sound with your device's equalizer bands. Your settings are remembered. |
-| **Resume videos** | Videos pick up where you stopped watching. |
-| **Audio & subtitle tracks** | Switch audio languages, pick subtitles stored in the video, and shift subtitle timing. |
+| **Image viewer & editor** | Smooth swiping, delete from the viewer, plus crop, rotate, flip, filters, adjustments and drawing. |
+| **Convert & merge images** | Change an image to another format, or stitch photos side by side or top to bottom. |
+| **Video player** | Software decoding (FFmpeg), speed control, brightness/volume gestures, picture-in-picture, resume playback, and delete from the viewer. |
+| **Audio & subtitle tracks** | Switch audio languages, pick embedded subtitles, and shift subtitle timing. |
+| **Audio player** | Play queue, shuffle, sleep timer, working equalizer (settings remembered), notification player, and background playback. |
+| **Merge audio & video** | Join audio tracks or video clips into one file. |
 
 </details>
 
 <details>
-<summary><b>💻 Code and terminal (7 features)</b></summary>
+<summary><b>💻 Code and terminal</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
-| **Built-in terminal** | A real terminal inside the app. |
+| **Code editor** | Syntax highlighting for 49+ languages, code snippets, auto-closing tags, smart bullet lists and a read-only mode. |
+| **Run from editor** | Run a script or program straight from the text editor. |
+| **Built-in terminal** | A real terminal inside the app with persistent sessions and an on-screen row of special keys. |
 | **Ubuntu environment** | A private Ubuntu setup (PRoot) with no root needed. |
 | **Termux option** | Prefer Termux? Send commands there instead. |
-| **Sessions & keys** | Keep sessions alive, with an on-screen row of special keys. |
-| **Run from editor** | Run a script or program straight from the text editor. |
-| **Code snippets** | Insert common code blocks quickly. |
-| **Smart editing** | Auto-close tags and keep bullet lists going as you type. |
 
 </details>
 
 <details>
-<summary><b>🌐 Share and connect (11 features)</b></summary>
+<summary><b>🌐 Share and connect</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
-| **FTP server** | Turn your phone into an FTP server, with a notification to stop it. |
-| **Web share** | Open your files from any browser on the same Wi-Fi. Upload and stream videos too. |
+| **FTP server** | Turn your phone into a password-protected FTP server scoped to the shared folder, with a notification and Quick Settings tile. |
+| **Web share** | Open your files from any browser on the same Wi-Fi (with access key and QR code). Upload, stream videos, or toggle via Quick Settings tile. |
 | **Internet link** | Make a public link with a secure tunnel ([localhost.run](https://localhost.run)). |
-| **QR code** | Scan to open the shared folder. |
-| **FTP client** | Browse and manage files on an FTP server. |
-| **SFTP client** | Same, over SSH. |
-| **WebDAV client** | Connect to WebDAV and many cloud/NAS tools. |
-| **SMB client** | Open Windows and NAS shares. |
-| **Find SMB servers** | Discovers servers on your Wi-Fi for you. |
-| **Connection wizard** | Save your servers and reuse them. |
-| **Remote explorer** | Download, upload, create folders and delete on the server. |
+| **Remote clients** | Browse, upload, download and manage files over **FTP**, **SFTP** (with host-key verification), **WebDAV** and **SMB** (with LAN discovery). |
+| **Connection wizard** | Save your servers securely (excluded from backups), reuse them, and optionally enable thumbnails per connection. |
 
 </details>
 
 <details>
-<summary><b>🔒 Privacy and access (6 features)</b></summary>
+<summary><b>🔒 Privacy and access</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
-| **Private Wallet** | A PIN-locked vault with a keypad. Files open temporarily in cache and are cleaned up on exit. |
-| **Folder lock** | Lock a folder with a PIN or pattern. Big folders (over 100 MB) are also encrypted with AES-256. |
-| **Encrypted ZIP** | Create ZIP files with an AES-256 password. |
+| **Private Wallet** | A PIN-locked, AES-encrypted vault with a keypad. Files open temporarily in cache and are cleaned up on exit. |
+| **Folder lock** | Lock a folder with a PIN or pattern, encrypted with AES, PBKDF2 and Android Keystore. |
+| **Encrypted archives** | Create and browse password-protected ZIP and 7-Zip archives (AES-256). |
 | **Shizuku mode** | See and manage protected folders without full root. |
 | **Root mode** | Optional. Never checked on its own at startup. |
 | **Permissions & SELinux** | See and edit Linux permissions, owners, SELinux labels and symlinks. |
@@ -229,46 +218,42 @@ Tap a section to open it.
 </details>
 
 <details>
-<summary><b>🧠 Smart search (5 features)</b></summary>
+<summary><b>🧠 Smart search</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
+| **Instant filename search** | Starts as you type using an index first, then searches subfolders in parallel. |
+| **Search inside documents** | Cached In Content search (up to 100 MB) lists every match with its page or line number. |
 | **Search by meaning** | Type *"tax form"* and find files about it, even if the name differs. Runs on your phone (ONNX). |
 | **Text in pictures (OCR)** | Find words inside photos and scanned PDFs. |
-| **Search inside documents** | Look through the text of your documents, not just their names. |
-| **Smart file detection** | Google's Magika model finds the true type of a file. |
-| **Format filters** | Filter results by file type with one tap. |
+| **Smart file detection** | Google's Magika model finds the true type of a file, with one-tap format filters. |
 
 </details>
 
 <details>
-<summary><b>🧰 File tools and automation (10 features)</b></summary>
+<summary><b>🧰 File tools, archives and customization</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
-| **Duplicate finder** | Find copies, see the wasted space, and delete them. |
-| **Storage analysis** | See what takes up your space, by category. |
-| **Scheduled tasks** | Auto-move or copy files by rule (name pattern), once or on repeat. |
-| **Drag & drop** | Drag files to a new place, then choose copy or move. Or set a default so it never asks. |
-| **Compare files & folders** | Check if two files match by checksum, or compare two folders. |
-| **Deep file info** | Extra details like EXIF data and checksums (MD5, SHA-1, SHA-256, CRC32). |
-| **Jump to path** | Type a path and go there. |
-| **Compression levels** | Choose from Store, Fastest, Fast, Normal, Maximum or Ultra. |
-| **Bottom toolbar** | Move the tabs and toolbar to the bottom for one-hand use. |
-| **Custom action bar** | Choose which actions appear when you select files. |
+| **7-Zip archive engine** | Extract, create and browse ZIP, 7z, RAR, TAR and multi-part split archives, copy/move inside archives, and pick compression levels from Store to Ultra. |
+| **Recycle Bin** | Restore files to their original location, auto-empty after a chosen number of days, or disable it completely for permanent deletes. |
+| **Duplicate finder & storage analysis** | Find duplicate files, see wasted space, and inspect storage usage by category. |
+| **Scheduled tasks** | Auto-move or copy files by name pattern, once or on repeat. |
+| **Drag & drop + live refresh** | Drag files to copy or move (or set a default), and folders refresh automatically when their contents change. |
+| **Compare & deep info** | Compare files by checksum (with progress bar) or compare two folders, plus EXIF data and MD5/SHA-1/SHA-256/CRC32 hashes. |
+| **Customizable UI** | Dynamic Color or Prism blue palette, customizable Home screen with pinned files/folders, bottom toolbar for one-hand use, landscape toolbar and custom action bar. |
 
 </details>
 
 <details>
-<summary><b>📲 Works well with Android (7 features)</b></summary>
+<summary><b>📲 Works well with Android</b></summary>
 <br/>
 
 | Feature | What you get |
 |---|---|
-| **Storage provider** | PrismFM shows up in other apps' file pickers. |
-| **File picker** | Other apps can use PrismFM to pick files and folders. |
+| **Storage provider & file picker** | PrismFM shows up in other apps' file pickers and can pick files or folders for them. |
 | **Save to Prism** | Share anything from another app, then pick a folder and a name for it. |
 | **Share folders as ZIP** | Send a whole folder as one compressed file. |
 | **Split APK installer** | Install `.apks`, `.xapk` and `.apkm` bundles. |
@@ -276,104 +261,6 @@ Tap a section to open it.
 | **First-run guide** | A friendly screen that explains each permission. |
 
 </details>
-
-### ⭐ Big upgrades to existing features
-
-| Area | What got better |
-|---|---|
-| **PDF viewer** | Rebuilt on Jetpack's PDF viewer: faster loading, text selection, find in document, sharp zoom. |
-| **Text editor** | From 4 languages to 49+ with colored syntax. |
-| **Archives** | Powered by 7-Zip: 7z, RAR, TAR and more. Multi-part archives, encrypted archive browsing, and copy or move inside archives. |
-| **Recycle Bin** | Restore files to their *original* place. Auto-empty after the number of days you choose. |
-| **Video player** | Speed control, brightness and volume gestures, resume, audio and subtitle track choice, subtitle timing, delete from the viewer. |
-| **Audio player** | Play queue, a working equalizer, a notification player, and playback that keeps going with the screen off. |
-| **Image viewer** | Smoother swiping, delete from the viewer, and it moves to the next photo after you delete one. |
-| **Home screen** | Reorder the dashboard and pin bookmarks. |
-| **Search** | Starts as you type. |
-| **Checksums** | Now with a progress bar. |
-| **Navigation** | Side drawer, swipe gestures and a landscape toolbar. |
-| **Speed** | Icon caching and baseline profiles for smoother scrolling. |
-
----
-
-## 🆚 What's new compared to the original
-
-Compared with [Raival-e/Prism-File-Explorer](https://github.com/Raival-e/Prism-File-Explorer) (v1.3.2):
-
-| | Original v1.3.2 | **Prism File Explorer + v2.5** |
-|---|:---:|:---:|
-| New features | — | **74** |
-| Big upgrades | — | **12** |
-| Built-in viewers | 5 | **13** |
-| Screens (activities) | 9 | **23** |
-| Background services | 1 | **7** |
-| Code modules | 2 | **6** |
-| Kotlin/Java source files | 204 | **507** |
-| Lines of code | ~31,000 | **~147,000** |
-| Text-editor languages | 4 | **49+** |
-| Text strings (for translation) | 454 | **852** |
-
-*Counts come from comparing the two code bases. A "feature" is something new you can see and use. A "big upgrade" is a feature that already existed but changed a lot.*
-
----
-
-## 🍴 What this fork changes compared to techflyers
-
-This fork ([jibon-k/PrismFM](https://github.com/jibon-k/PrismFM)) is based on [techflyers/Prism-File-Explorer](https://github.com/techflyers/Prism-File-Explorer). It adds the following:
-
-<div align="center">
-<table>
-  <tr>
-    <td align="center"><img src="assets/prismfm-search.png" width="200"/><br/><sub><b>In Content search</b><br/>Every match, with its page or line</sub></td>
-    <td align="center"><img src="assets/prismfm-pdf-markdown.png" width="200"/><br/><sub><b>PDF to Markdown</b><br/>Tables come out as tables</sub></td>
-    <td align="center"><img src="assets/prismfm-markdown.png" width="200"/><br/><sub><b>Markdown viewer</b><br/>Math and colored code</sub></td>
-  </tr>
-</table>
-</div>
-
-**New features**
-- **PDF to Markdown.** Export from the PDF viewer's menu or a PDF's file menu. Headings, lists, paragraphs, code blocks and tables are kept, and scanned pages are read with OCR.
-- **Faster In Content search.** It saves the text it reads (up to 100 MB, in the app's cache), so the next search is much faster. It stops reading a PDF at its first match and lists every match with its page or line.
-- **Disable Recycle Bin.** A setting that makes every delete permanent and hides the recycle bin.
-- **Dynamic color switch.** Use your wallpaper colors or the Prism blue palette.
-- **Pinned files as Home tiles.** Each tile can have its own icon, color and name, and you can add files by path.
-- **Thumbnails for network files.** Turn them on for each connection.
-- **Quick Settings tiles** for the FTP server and web sharing.
-- **Folders refresh by themselves** when their files change.
-- **A read-only option** for text files.
-- **A better Markdown viewer.** It shows math (KaTeX), colored code, footnotes, bare links, heading anchors and front matter.
-- **LaTeX packages download when needed**, so they aren't bundled in the app.
-- **"Save to Prism" in the share sheet.** Share any file to Prism, then choose a folder and a name for it.
-
-**Security**
-- Folder locks, the vault and saved connection passwords are encrypted properly (AES, PBKDF2, Android Keystore).
-- The FTP server needs a password, and web sharing needs an access key. Neither can reach files outside the shared folder.
-- SFTP remembers each server's key the first time you connect and refuses a server whose key changed.
-- Saved connections are left out of backups.
-
-**Speed**
-- PDFs are read with Android's own PDF engine on Android 15 and newer. That's faster for text, search and passwords, and MuPDF stays as the fallback.
-- Filename search shows results from an index first, and searches subfolders in parallel.
-- Big folders load faster. Network thumbnails and SFTP downloads are faster too.
-- The app starts faster.
-
-**Fixes**
-- Opening old `.xls` files and SMB folders with special characters in their names.
-- Drawing the lock pattern.
-- Spreadsheet row heights.
-- PDF annotations on Android 15+.
-- The LaTeX viewer rewriting files just by opening them.
-- A crash in the search dialog in non-English languages.
-- Many more.
-
-**Under the hood**
-- Its own app id (`com.jibon.prismfm`), so it installs **next to** Prism File Explorer + instead of replacing it. Settings and data are not shared.
-- Its own version numbers, starting at 1.0.0.
-- Needs **Android 11 or newer**; the original needs Android 8.
-- Kotlin 2.5, AGP 9.5 and Gradle 9.9.
-- kotlinx.serialization replaces Gson, smbj replaces jcifs-ng, commonmark replaces Markwon, and Apache POI is removed.
-- SMB servers that only support SMB1 no longer work.
-- Debug builds have their own app id, so they install next to the release.
 
 ---
 
@@ -424,7 +311,7 @@ No. Root and Shizuku are optional extras for protected folders.
 <details>
 <summary><b>What uses the internet?</b></summary>
 <br/>
-Only features you choose to use: Web share and its public link, FTP/SFTP/WebDAV/SMB connections, downloading the optional Office engine (about 45 MB), downloading the smart-search model (about 23 MB, or 90 MB for the full one), the Ubuntu terminal setup, and the optional Convertio cloud conversion. Searching and OCR run on your device.
+Only features you choose to use: checking GitHub for app updates, Web share and its public link, FTP/SFTP/WebDAV/SMB connections, downloading the optional Office engine (about 45 MB), downloading the smart-search model (about 23 MB, or 90 MB for the full one), on-demand LaTeX packages, the Ubuntu terminal setup, and the optional Convertio cloud conversion. Searching and OCR run on your device.
 </details>
 
 <details>
@@ -551,7 +438,7 @@ Please follow Kotlin coding conventions and write clear commit messages. Found a
 
 PrismFM stands on the shoulders of great open-source work:
 
-- **[techflyers](https://github.com/techflyers/Prism-File-Explorer)** — Prism File Explorer +, which this app is forked from.
+- **[techflyers](https://github.com/techflyers/Prism-File-Explorer)** — Prism File Explorer + (v2.6), which PrismFM originally started from.
 - **[Raival-e](https://github.com/Raival-e/Prism-File-Explorer)** — created the original Prism File Explorer.
 - **[NFile](https://github.com/Senzme/NFile)** — inspiration for the Private Wallet, FTP server and Web sharing.
 - **[Xed-Editor](https://github.com/Xed-Editor/Xed-Editor)** — terminal and Ubuntu packages.
@@ -559,6 +446,18 @@ PrismFM stands on the shoulders of great open-source work:
 - **[7-Zip](https://www.7-zip.org/) / [p7zip](https://github.com/p7zip-project/p7zip)** — bundled native `lib7za.so` binary powering archive extraction, creation, and multi-part split archives.
 - **[MuPDF](https://mupdf.com/)** — PDF editing, compression and text fallback, bundled as a slim PDF-only build (AGPL-3.0; rebuild it with `scripts/build-mupdf-slim.sh`).
 - **[Shizuku](https://github.com/RikkaApps/Shizuku)**, **[Sora Editor](https://github.com/Rosemoe/sora-editor)**, **[Tectonic](https://tectonic-typesetting.github.io/)**, **[Magika](https://github.com/google/magika)** and every library in the table above.
+
+<details>
+<summary><b>ℹ️ Coming from Prism File Explorer +?</b></summary>
+<br/>
+
+PrismFM originally diverged from [techflyers/Prism-File-Explorer](https://github.com/techflyers/Prism-File-Explorer) v2.6 and is now maintained independently:
+
+- **Installs side-by-side:** Uses its own app ID (`com.jibon.prismfm`) and version numbering, so it won't overwrite Prism File Explorer + (settings and data are separate).
+- **Requirements:** Requires **Android 11+** (instead of Android 8), and SMB1-only servers are no longer supported (`smbj` replaces `jcifs-ng`).
+- **Key additions:** PDF to Markdown export, cached In Content search, upgraded Markdown viewer (KaTeX, code highlighting, footnotes, front matter), on-demand LaTeX packages, Save to Prism share sheet, Dynamic Color switch, pinned Home tiles, Quick Settings tiles, live folder refresh, disableable Recycle Bin, video resume & audio/subtitle track controls, working audio equalizer & background playback, AES/PBKDF2/Keystore encryption for locks/vault/connections, SFTP host-key verification, Android 15+ native PDF engine, and a modernized Kotlin 2.5 / AGP 9.5 / `kotlinx.serialization` stack.
+
+</details>
 
 ---
 
