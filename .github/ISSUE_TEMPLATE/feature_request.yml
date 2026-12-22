@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest a new feature or improvement for PrismFM
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make PrismFM better? Please check existing issues first to see if it has already been suggested.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or use case does this solve?
+      description: Describe what you're trying to do and why it's currently difficult or missing.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you'd like this feature to work.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add mockups, screenshots, or examples from other apps if helpful.
+    validations:
+      required: false
